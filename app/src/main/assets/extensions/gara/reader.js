@@ -162,7 +162,36 @@
     window.scrollTo(0, y);
   };
 
+  // Texto do artigo em blocos, para ouvir em voz alta.
+  const paragraphs = () => {
+    let article = null;
+    try {
+      article = new Readability(document.cloneNode(true)).parse();
+    } catch (e) {
+      article = null;
+    }
+    const holder = document.createElement("div");
+    if (article && article.content) {
+      holder.innerHTML = article.content;
+    }
+    const blocks = Array.from(holder.querySelectorAll("h1, h2, h3, h4, p, li, blockquote, figcaption"))
+      .filter((el) => !el.querySelector("p, li")) // Evita repetir o texto de blocos aninhados.
+      .map((el) => el.textContent.replace(/\s+/g, " ").trim())
+      .filter((text) => text.length > 1);
+    const title = (article && article.title) || document.title;
+    return {
+      type: "paragraphs",
+      title,
+      lang: document.documentElement.lang || "",
+      items: blocks.length ? [title, ...blocks] : [],
+    };
+  };
+
   port.onMessage.addListener((message) => {
+    if (message && message.action === "paragraphs") {
+      post(paragraphs());
+      return;
+    }
     if (!message || message.action !== "toggle") return;
     if (reader) {
       exit();

@@ -1,7 +1,7 @@
 name: Teste no emulador
 
-# Instala o APK de debug num emulador, abre o app e guarda o log.
-# Serve para pegar crashes na abertura.
+# Instala o APK de lançamento (x86_64, com R8) num emulador, abre o app e guarda o log.
+# Serve para pegar crashes na abertura e problemas da minificação.
 
 on:
   push:
@@ -22,8 +22,8 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v5
 
-      - name: APK de debug
-        run: ./gradlew assembleDebug
+      - name: APK de lançamento (x86_64)
+        run: ./gradlew assembleRelease -Pgara.splitAbi=true
 
       - name: Ativar KVM
         run: |
@@ -40,13 +40,13 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: |
-            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb install -r app/build/outputs/apk/release/app-x86_64-release.apk
             adb logcat -c
-            adb shell am start -W -n br.com.kobbo.gara.debug/br.com.kobbo.gara.MainActivity
+            adb shell am start -W -n br.com.kobbo.gara/br.com.kobbo.gara.MainActivity
             sleep 25
-            adb shell am start -W -a android.intent.action.VIEW -d https://example.com br.com.kobbo.gara.debug
+            adb shell am start -W -a android.intent.action.VIEW -d https://example.com br.com.kobbo.gara
             sleep 15
-            adb shell am start -W -a android.intent.action.VIEW -d https://pt.wikipedia.org/wiki/Mozilla_Firefox br.com.kobbo.gara.debug
+            adb shell am start -W -a android.intent.action.VIEW -d https://pt.wikipedia.org/wiki/Mozilla_Firefox br.com.kobbo.gara
             sleep 20
             W=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1 | cut -dx -f1); H=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1 | cut -dx -f2); Y=$((H - H / 9)); adb shell input swipe $((W * 8 / 10)) $Y $((W / 10)) $Y 250
             sleep 5
@@ -54,7 +54,7 @@ jobs:
             sleep 5
             adb logcat -d -b crash > crash.txt || true
             adb logcat -d > logcat.txt || true
-            adb shell pidof br.com.kobbo.gara.debug > pid.txt || echo "O APP NAO ESTA RODANDO" > pid.txt
+            adb shell pidof br.com.kobbo.gara > pid.txt || echo "O APP NAO ESTA RODANDO" > pid.txt
             adb exec-out screencap -p > tela.png || true
 
       - name: Resultado

@@ -89,6 +89,45 @@ fun SettingsScreen(vm: BrowserViewModel) {
             ) { settings.updatePullToRefresh(it) }
         }
 
+        item { SectionHeader("ANÚNCIOS") }
+        item {
+            val domains = vm.extension.adListDomains
+            SwitchRow(
+                "Bloquear anúncios",
+                if (settings.adBlock && domains > 0) {
+                    "Usa a lista EasyList, com $domains domínios. Dá para desligar em um site pelo menu."
+                } else {
+                    "Usa a lista EasyList, baixada pelo aparelho e atualizada toda semana."
+                },
+                settings.adBlock,
+            ) { vm.setAdBlock(it) }
+        }
+        if (settings.adBlock) {
+            item { NavRow("Atualizar a lista agora", null) { vm.extension.updateAdList() } }
+        }
+        if (settings.adBlockAllowed.isNotEmpty()) {
+            item { SectionHeader("SITES SEM BLOQUEIO") }
+            items(settings.adBlockAllowed.sorted()) { host ->
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 52.dp)
+                        .padding(start = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(host, Modifier.weight(1f), fontSize = 15.sp, color = MaterialTheme.colorScheme.onBackground)
+                    IconButton(onClick = { vm.setAdBlockForSite(host, true) }, modifier = Modifier.size(44.dp)) {
+                        Icon(
+                            painterResource(R.drawable.ic_close),
+                            contentDescription = "Voltar a bloquear anúncios em $host",
+                            modifier = Modifier.size(18.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+
         item { SectionHeader("ECONOMIA DE DADOS") }
         item {
             Text(

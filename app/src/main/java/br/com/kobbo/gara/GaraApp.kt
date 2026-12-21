@@ -27,7 +27,9 @@ class GaraApp : Application() {
     val downloadNotifier by lazy { DownloadNotifier(this) }
 
     /** Leitor de página e economia de dados. Instalada na primeira vez que é pedida. */
-    val extension by lazy { GaraExtension(this, runtime).also { it.install(settings.dataSaver) } }
+    val extension by lazy { GaraExtension(this, runtime).also {
+            it.install(settings.dataSaver, settings.adBlock, settings.adBlockAllowed)
+        } }
 
     override fun onCreate() {
         super.onCreate()

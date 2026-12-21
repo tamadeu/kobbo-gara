@@ -2,7 +2,7 @@
   "manifest_version": 2,
   "name": "Gara",
   "version": "1.0",
-  "description": "Leitor de página e economia de dados do navegador Gara.",
+  "description": "Leitor de página, economia de dados e bloqueador de anúncios do navegador Gara.",
   "browser_specific_settings": {
     "gecko": {
       "id": "gara@kobbo.com.br"
@@ -12,6 +12,7 @@
     "nativeMessaging",
     "nativeMessagingFromContent",
     "geckoViewAddons",
+    "storage",
     "webRequest",
     "webRequestBlocking",
     "<all_urls>"

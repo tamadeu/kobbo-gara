@@ -209,6 +209,12 @@ fun BrowserScreen(vm: BrowserViewModel) {
         }
 
         if (!fullscreen) {
+            ReadAloudBar(
+                vm.readAloud,
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = with(density) { (barHeight - barOffset).coerceAtLeast(0).toDp() }),
+            )
             BottomBar(
                 vm,
                 Modifier

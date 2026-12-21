@@ -574,6 +574,32 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         garaApp.applyTracking(level)
     }
 
+    val readAloud = ReadAloud(app).also { it.onMessage = { message -> toast(message) } }
+
+    /** Lê a página da aba em voz alta. */
+    fun listen(tab: Tab) {
+        val port = tab.readerPort
+        if (port == null) {
+            toast("Não dá para ouvir esta página")
+            return
+        }
+        readAloud.prepare()
+        port.postMessage(JSONObject().put("action", "paragraphs"))
+        showMenu = false
+    }
+
+    fun setAdBlock(enabled: Boolean) {
+        settings.updateAdBlock(enabled)
+        extension.setAdBlock(enabled, settings.adBlockAllowed)
+    }
+
+    /** Liga ou desliga o bloqueador só para o site da aba. */
+    fun setAdBlockForSite(host: String, blockAds: Boolean) {
+        settings.setAdBlockAllowed(host, allowed = !blockAds)
+        extension.setAdBlock(settings.adBlock, settings.adBlockAllowed)
+        current?.session?.reload()
+    }
+
     fun setDataSaver(mode: DataSaverMode) {
         settings.updateDataSaver(mode)
         extension.setDataSaverMode(mode)
@@ -744,6 +770,11 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
                             if (BuildConfig.DEBUG) Log.d("Gara", "Leitor: $json")
                             when (json.optString("type")) {
                                 "readerable" -> tab.readerable = json.optBoolean("value")
+                                "paragraphs" -> {
+                                    val items = json.optJSONArray("items")
+                                    val blocks = List(items?.length() ?: 0) { items!!.optString(it) }
+                                    readAloud.start(json.optString("title"), json.optString("lang"), blocks)
+                                }
                                 "reader" -> {
                                     tab.readerActive = json.optBoolean("active")
                                     if (json.optBoolean("failed")) toast("Não achei um texto para o leitor nesta página")
@@ -1025,6 +1056,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
+        readAloud.release()
         prompts.toList().forEach { it.result.complete(null) }
         tabs.forEach { if (it.session.isOpen) it.session.close() }
         tabs.clear()

@@ -3,7 +3,7 @@
 Navegador para Android da Kobbo, feito em Kotlin com Jetpack Compose sobre o
 [GeckoView](https://mozilla.github.io/geckoview/), o motor do Firefox.
 
-## O que já funciona (0.5)
+## O que já funciona (0.6)
 
 - Navegação com a barra de endereço embaixo: digite um endereço ou uma busca no Kobbo Search.
 - Voltar, avançar, recarregar e parar, com barra de progresso e cadeado de conexão segura.
@@ -27,6 +27,9 @@ Navegador para Android da Kobbo, feito em Kotlin com Jetpack Compose sobre o
 - Proteção contra rastreadores no modo estrito e isolamento de cookies de terceiros.
 - Leitor de página: em artigos, um botão na barra mostra só o texto, com tamanho da letra e temas claro,
   sépia e escuro. Usa o Readability, a mesma biblioteca do leitor do Firefox.
+- Ouvir a página: lê o texto do artigo em voz alta, com pausar, voltar e avançar por trecho.
+- Bloqueador de anúncios com as regras de domínio da EasyList (baixada pelo aparelho e atualizada toda
+  semana), com exceção por site no menu.
 - Economia de dados (desligada, só nos dados móveis ou sempre): imagens, vídeos e fontes dos sites não
   são baixados.
 - Configurações: busca padrão (Kobbo Search, DuckDuckGo, Google, Bing, Ecosia), tema, proteção contra
@@ -37,9 +40,8 @@ Navegador para Android da Kobbo, feito em Kotlin com Jetpack Compose sobre o
 
 ## Próximos passos
 
-- Ler em voz alta no leitor de página.
-- Bloqueador de anúncios além da proteção contra rastreadores.
-- Versão de lançamento: assinatura, APK por processador e publicação.
+- Aviso de atualização dentro do app quando sair um Release novo.
+- Regras de aparência da EasyList (esconder espaços vazios de anúncios).
 
 ## Como compilar
 
@@ -53,6 +55,17 @@ O APK fica em `app/build/outputs/apk/debug/`. O GitHub Actions gera o mesmo APK 
 na `main` e o deixa nos artefatos da execução.
 
 A busca padrão fica em `gradle.properties` (`gara.searchUrl`), com `%s` no lugar do texto.
+
+## Lançamentos
+
+1. Uma vez só: rode `./scripts/criar-chave-de-assinatura.sh` no seu computador (precisa do JDK e do
+   `gh` autenticado). Ele cria a chave `gara-release.jks` e guarda os segredos no GitHub. Faça backup
+   da chave e da senha: sem elas não dá para publicar atualizações.
+2. Para lançar: `git tag v0.6.0 && git push origin v0.6.0`.
+3. O GitHub Actions gera um APK assinado por processador (`arm64-v8a`, `armeabi-v7a`, `x86_64`),
+   com o código minificado pelo R8, e publica um Release com eles.
+
+O teste no emulador usa esse mesmo APK de lançamento (x86_64), assinado com a chave de debug.
 
 ## Licenças
 

@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import br.com.kobbo.gara.data.DataSaverMode
+import org.json.JSONArray
 import org.json.JSONObject
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.WebExtension
@@ -28,13 +29,21 @@ class GaraExtension(private val context: Context, private val runtime: GeckoRunt
     var dataSaverActive by mutableStateOf(false)
         private set
 
+    /** Quantos domínios de anúncio a lista tem (0 enquanto não carregou). */
+    var adListDomains by mutableStateOf(0)
+        private set
+
+    private var adBlock = false
+    private var adBlockAllowed: Set<String> = emptySet()
     private var mode = DataSaverMode.OFF
     private var metered = false
     private var backgroundPort: WebExtension.Port? = null
     private val waiting = mutableListOf<(WebExtension) -> Unit>()
 
-    fun install(initialMode: DataSaverMode) {
+    fun install(initialMode: DataSaverMode, adBlockEnabled: Boolean, allowed: Set<String>) {
         mode = initialMode
+        adBlock = adBlockEnabled
+        adBlockAllowed = allowed
         watchNetwork()
         runtime.webExtensionController.ensureBuiltIn(URL, ID).accept({ ext ->
             if (ext == null) return@accept
@@ -46,13 +55,20 @@ class GaraExtension(private val context: Context, private val runtime: GeckoRunt
                     Log.i("Gara", "Economia de dados conectada")
                     backgroundPort = port
                     port.setDelegate(object : WebExtension.PortDelegate {
-                        override fun onPortMessage(message: Any, port: WebExtension.Port) = Unit
+                        override fun onPortMessage(message: Any, port: WebExtension.Port) {
+                            val json = message as? JSONObject ?: return
+                            when (json.optString("type")) {
+                                "adlist" -> adListDomains = json.optInt("domains")
+                                "adlistError" -> Log.w("Gara", "Lista de anúncios: ${json.optString("message")}")
+                            }
+                        }
 
                         override fun onDisconnect(port: WebExtension.Port) {
                             if (backgroundPort === port) backgroundPort = null
                         }
                     })
                     sendDataSaver()
+                    sendAdBlock()
                 }
             }, NATIVE_APP)
             waiting.forEach { it(ext) }
@@ -71,6 +87,26 @@ class GaraExtension(private val context: Context, private val runtime: GeckoRunt
     fun setDataSaverMode(value: DataSaverMode) {
         mode = value
         sendDataSaver()
+    }
+
+    fun setAdBlock(enabled: Boolean, allowed: Set<String>) {
+        adBlock = enabled
+        adBlockAllowed = allowed
+        sendAdBlock()
+    }
+
+    /** Baixa a lista de anúncios de novo, sem esperar a semana. */
+    fun updateAdList() {
+        backgroundPort?.postMessage(JSONObject().put("action", "updateList"))
+    }
+
+    private fun sendAdBlock() {
+        backgroundPort?.postMessage(
+            JSONObject()
+                .put("action", "adblock")
+                .put("enabled", adBlock)
+                .put("allow", JSONArray(adBlockAllowed.toList()))
+        )
     }
 
     private fun sendDataSaver() {

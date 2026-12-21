@@ -49,6 +49,22 @@ class GaraSettings(context: Context) {
         private set
     var dataSaver by mutableStateOf(read("data_saver", DataSaverMode.OFF))
         private set
+    var adBlock by mutableStateOf(prefs.getBoolean("ad_block", true))
+        private set
+
+    /** Sites em que o bloqueador de anúncios fica desligado. */
+    var adBlockAllowed by mutableStateOf(prefs.getStringSet("ad_block_allow", emptySet()).orEmpty().toSet())
+        private set
+
+    fun updateAdBlock(value: Boolean) {
+        adBlock = value
+        prefs.edit { putBoolean("ad_block", value) }
+    }
+
+    fun setAdBlockAllowed(host: String, allowed: Boolean) {
+        adBlockAllowed = if (allowed) adBlockAllowed + host else adBlockAllowed - host
+        prefs.edit { putStringSet("ad_block_allow", adBlockAllowed) }
+    }
 
     fun updateDataSaver(value: DataSaverMode) {
         dataSaver = value

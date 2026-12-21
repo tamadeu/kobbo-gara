@@ -83,6 +83,9 @@ fun MenuSheet(vm: BrowserViewModel, tab: Tab, onDismiss: () -> Unit) {
                     .background(colors.background)
                     .padding(vertical = 4.dp)
             ) {
+                if (!tab.isHome && (tab.readerable || tab.readerActive)) {
+                    MenuRow(R.drawable.ic_listen, "Ouvir esta página", onClick = { vm.listen(tab) })
+                }
                 MenuRow(R.drawable.ic_private, "Nova aba privada", onClick = {
                     vm.newTab(isPrivate = true); onDismiss()
                 })
@@ -110,6 +113,26 @@ fun MenuSheet(vm: BrowserViewModel, tab: Tab, onDismiss: () -> Unit) {
                     .background(colors.background)
                     .padding(vertical = 4.dp)
             ) {
+                if (vm.settings.adBlock && !tab.isHome && tab.host.isNotBlank()) {
+                    val blocking = tab.host !in vm.settings.adBlockAllowed
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                            .toggleable(
+                                value = blocking,
+                                role = Role.Switch,
+                                onValueChange = { vm.setAdBlockForSite(tab.host, it) },
+                            )
+                            .padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(painterResource(R.drawable.ic_shield), null, Modifier.size(20.dp), tint = colors.onSurface)
+                        Spacer(Modifier.width(14.dp))
+                        Text("Bloquear anúncios neste site", Modifier.weight(1f), fontSize = 15.sp, color = colors.onSurface)
+                        Switch(checked = blocking, onCheckedChange = null)
+                    }
+                }
                 Row(
                     Modifier
                         .fillMaxWidth()
