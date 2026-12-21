@@ -23,6 +23,7 @@ import br.com.kobbo.gara.data.Bookmark
 import br.com.kobbo.gara.data.DownloadItem
 import br.com.kobbo.gara.data.DownloadWriter
 import br.com.kobbo.gara.data.HistoryItem
+import br.com.kobbo.gara.data.DataSaverMode
 import br.com.kobbo.gara.data.TabsStore
 import br.com.kobbo.gara.data.ThemeMode
 import br.com.kobbo.gara.data.TrackingLevel
@@ -65,7 +66,9 @@ import org.mozilla.geckoview.GeckoSession.PromptDelegate.TextPrompt
 import org.mozilla.geckoview.GeckoSessionSettings
 import org.mozilla.geckoview.GeckoWebExecutor
 import org.mozilla.geckoview.StorageController
+import org.mozilla.geckoview.WebExtension
 import org.mozilla.geckoview.WebRequest
+import org.json.JSONObject
 import org.mozilla.geckoview.MediaSession
 import org.mozilla.geckoview.WebResponse
 
@@ -76,6 +79,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     private val library = garaApp.library
     private val logins = garaApp.logins
     private val downloadNotifier = garaApp.downloadNotifier
+    val extension = garaApp.extension
     private val tabsStore = TabsStore(app)
 
     val tabs = mutableStateListOf<Tab>()
@@ -568,6 +572,21 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         garaApp.applyTracking(level)
     }
 
+    fun setDataSaver(mode: DataSaverMode) {
+        settings.updateDataSaver(mode)
+        extension.setDataSaverMode(mode)
+    }
+
+    /** Liga ou desliga o leitor de página na aba. */
+    fun toggleReader(tab: Tab) {
+        val port = tab.readerPort
+        if (port == null) {
+            toast("O leitor não está disponível nesta página")
+            return
+        }
+        port.postMessage(JSONObject().put("action", "toggle"))
+    }
+
     fun setTheme(mode: ThemeMode) {
         settings.updateTheme(mode)
         garaApp.applyTheme(mode)
@@ -709,6 +728,37 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun attachDelegates(tab: Tab) {
         val session = tab.session
+
+        // Leitor de página: cada página carregada abre uma porta com o app.
+        extension.whenReady { ext ->
+            session.webExtensionController.setMessageDelegate(ext, object : WebExtension.MessageDelegate {
+                override fun onConnect(port: WebExtension.Port) {
+                    tab.readerPort = port
+                    tab.readerable = false
+                    tab.readerActive = false
+                    port.setDelegate(object : WebExtension.PortDelegate {
+                        override fun onPortMessage(message: Any, port: WebExtension.Port) {
+                            val json = message as? JSONObject ?: return
+                            when (json.optString("type")) {
+                                "readerable" -> tab.readerable = json.optBoolean("value")
+                                "reader" -> {
+                                    tab.readerActive = json.optBoolean("active")
+                                    if (json.optBoolean("failed")) toast("Não achei um texto para o leitor nesta página")
+                                }
+                            }
+                        }
+
+                        override fun onDisconnect(port: WebExtension.Port) {
+                            if (tab.readerPort === port) {
+                                tab.readerPort = null
+                                tab.readerable = false
+                                tab.readerActive = false
+                            }
+                        }
+                    })
+                }
+            }, GaraExtension.NATIVE_APP)
+        }
 
         session.navigationDelegate = object : GeckoSession.NavigationDelegate {
             override fun onLocationChange(

@@ -170,6 +170,17 @@ fun BottomBar(
                         }
                     },
                 )
+                // Leitor de página: aparece quando a página parece um artigo.
+                if (!editing && tab != null && !tab.isHome && (tab.readerable || tab.readerActive)) {
+                    IconButton(onClick = { vm.toggleReader(tab) }, modifier = Modifier.size(40.dp)) {
+                        Icon(
+                            painterResource(R.drawable.ic_reader),
+                            contentDescription = if (tab.readerActive) "Sair do leitor" else "Abrir no leitor",
+                            modifier = Modifier.size(20.dp),
+                            tint = if (tab.readerActive) colors.primary else LocalContentColor.current,
+                        )
+                    }
+                }
                 when {
                     editing && text.text.isNotEmpty() ->
                         BarIcon(R.drawable.ic_close, "Limpar") { text = TextFieldValue("") }

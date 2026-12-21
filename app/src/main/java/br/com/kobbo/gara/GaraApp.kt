@@ -1,6 +1,7 @@
 package br.com.kobbo.gara
 
 import android.app.Application
+import br.com.kobbo.gara.browser.GaraExtension
 import br.com.kobbo.gara.data.DownloadNotifier
 import br.com.kobbo.gara.data.GaraSettings
 import br.com.kobbo.gara.data.LibraryRepository
@@ -24,6 +25,9 @@ class GaraApp : Application() {
     val webNotifications by lazy { WebNotifications(this) }
 
     val downloadNotifier by lazy { DownloadNotifier(this) }
+
+    /** Leitor de página e economia de dados. Instalada na primeira vez que é pedida. */
+    val extension by lazy { GaraExtension(this, runtime).also { it.install(settings.dataSaver) } }
 
     override fun onCreate() {
         super.onCreate()

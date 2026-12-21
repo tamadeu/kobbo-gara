@@ -3,7 +3,7 @@
 Navegador para Android da Kobbo, feito em Kotlin com Jetpack Compose sobre o
 [GeckoView](https://mozilla.github.io/geckoview/), o motor do Firefox.
 
-## O que já funciona (0.4)
+## O que já funciona (0.5)
 
 - Navegação com a barra de endereço embaixo: digite um endereço ou uma busca no Kobbo Search.
 - Voltar, avançar, recarregar e parar, com barra de progresso e cadeado de conexão segura.
@@ -25,6 +25,10 @@ Navegador para Android da Kobbo, feito em Kotlin com Jetpack Compose sobre o
 - Miniaturas reais das páginas no gerenciador de abas.
 - Histórico com busca (abas privadas não entram) e favoritos, que viram os atalhos da tela de nova aba.
 - Proteção contra rastreadores no modo estrito e isolamento de cookies de terceiros.
+- Leitor de página: em artigos, um botão na barra mostra só o texto, com tamanho da letra e temas claro,
+  sépia e escuro. Usa o Readability, a mesma biblioteca do leitor do Firefox.
+- Economia de dados (desligada, só nos dados móveis ou sempre): imagens, vídeos e fontes dos sites não
+  são baixados.
 - Configurações: busca padrão (Kobbo Search, DuckDuckGo, Google, Bing, Ecosia), tema, proteção contra
   rastreadores estrita ou padrão, esconder a barra, puxar para atualizar, permissões de cada site,
   limpar dados de navegação e tornar o Gara o navegador padrão.
@@ -33,8 +37,9 @@ Navegador para Android da Kobbo, feito em Kotlin com Jetpack Compose sobre o
 
 ## Próximos passos
 
-- Leitor de página (extensão embutida com Readability).
-- Modo de economia de dados.
+- Ler em voz alta no leitor de página.
+- Bloqueador de anúncios além da proteção contra rastreadores.
+- Versão de lançamento: assinatura, APK por processador e publicação.
 
 ## Como compilar
 
@@ -55,4 +60,4 @@ O GeckoView é distribuído pela Mozilla sob a [MPL 2.0](https://www.mozilla.org
 O Gara usa a biblioteca sem modificá-la. "Firefox" e os logos da Mozilla não são usados no app.
 
 As fontes Inter e Space Grotesk são distribuídas sob a SIL Open Font License 1.1; os textos das
-licenças estão em `licenses/`.
+licenças estão em `licenses/`. O leitor de página usa o Readability, da Mozilla, sob a Apache License 2.0.

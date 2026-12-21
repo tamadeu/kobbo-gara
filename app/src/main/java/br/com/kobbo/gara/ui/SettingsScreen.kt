@@ -52,6 +52,7 @@ import br.com.kobbo.gara.R
 import br.com.kobbo.gara.browser.BrowserViewModel
 import br.com.kobbo.gara.browser.Panel
 import br.com.kobbo.gara.browser.UrlInput
+import br.com.kobbo.gara.data.DataSaverMode
 import br.com.kobbo.gara.data.SearchEngine
 import br.com.kobbo.gara.data.ThemeMode
 import br.com.kobbo.gara.data.TrackingLevel
@@ -86,6 +87,19 @@ fun SettingsScreen(vm: BrowserViewModel) {
                 "No topo da página, arraste para baixo para recarregar.",
                 settings.pullToRefresh,
             ) { settings.updatePullToRefresh(it) }
+        }
+
+        item { SectionHeader("ECONOMIA DE DADOS") }
+        item {
+            Text(
+                "Imagens, vídeos e fontes dos sites deixam de ser baixados. O texto e o leitor de página continuam.",
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        items(DataSaverMode.entries) { mode ->
+            ChoiceRow(mode.label, null, settings.dataSaver == mode) { vm.setDataSaver(mode) }
         }
 
         item { SectionHeader("PROTEÇÃO CONTRA RASTREADORES") }

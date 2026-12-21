@@ -98,6 +98,14 @@ fun NewTabPage(vm: BrowserViewModel, modifier: Modifier = Modifier) {
             }
         }
 
+        if (vm.extension.dataSaverActive) {
+            Text(
+                "Economia de dados ligada: imagens, vídeos e fontes dos sites não são carregados.",
+                fontSize = 13.sp,
+                color = colors.onSurfaceVariant,
+            )
+        }
+
         Text(
             if (isPrivate) "Nada desta aba\nfica salvo." else "Para onde você\nquer ir agora?",
             fontFamily = GaraFonts.Display,

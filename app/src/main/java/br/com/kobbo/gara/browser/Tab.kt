@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import org.mozilla.geckoview.GeckoSession
+import org.mozilla.geckoview.WebExtension
 
 /** Uma aba: uma GeckoSession mais o estado que a interface mostra. */
 class Tab(val session: GeckoSession, val isPrivate: Boolean) {
@@ -26,6 +27,13 @@ class Tab(val session: GeckoSession, val isPrivate: Boolean) {
 
     /** Vídeo em tela cheia mais largo que alto: gira a tela. */
     var videoLandscape by mutableStateOf(false)
+
+    /** A página parece um artigo: o botão do leitor aparece. */
+    var readerable by mutableStateOf(false)
+    var readerActive by mutableStateOf(false)
+
+    /** Conversa com o leitor nesta página (muda a cada página carregada). */
+    var readerPort: WebExtension.Port? = null
 
     /** Miniatura da página para o gerenciador de abas. */
     var thumbnail by mutableStateOf<ImageBitmap?>(null)

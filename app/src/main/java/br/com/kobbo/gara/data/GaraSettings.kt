@@ -26,6 +26,12 @@ enum class TrackingLevel(val label: String, val description: String) {
     STANDARD("Padrão", "Bloqueia os rastreadores conhecidos sem atrapalhar os sites."),
 }
 
+enum class DataSaverMode(val label: String) {
+    OFF("Desligada"),
+    METERED("Só nos dados móveis"),
+    ALWAYS("Sempre"),
+}
+
 /** Preferências do Gara, guardadas no aparelho e observáveis pela interface. */
 class GaraSettings(context: Context) {
 
@@ -41,6 +47,13 @@ class GaraSettings(context: Context) {
         private set
     var pullToRefresh by mutableStateOf(prefs.getBoolean("pull_to_refresh", true))
         private set
+    var dataSaver by mutableStateOf(read("data_saver", DataSaverMode.OFF))
+        private set
+
+    fun updateDataSaver(value: DataSaverMode) {
+        dataSaver = value
+        prefs.edit { putString("data_saver", value.name) }
+    }
 
     fun updateSearchEngine(value: SearchEngine) {
         searchEngine = value
