@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
@@ -53,12 +54,20 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import br.com.kobbo.gara.R
+import kotlin.math.abs
 import br.com.kobbo.gara.ui.theme.GaraFonts
 import br.com.kobbo.gara.browser.BrowserViewModel
 import br.com.kobbo.gara.browser.Panel
 
 @Composable
-fun BottomBar(vm: BrowserViewModel, modifier: Modifier = Modifier) {
+fun BottomBar(
+    vm: BrowserViewModel,
+    modifier: Modifier = Modifier,
+    swipeOffset: Float = 0f,
+    swipeThreshold: Float = 1f,
+    onSwipe: (Float) -> Unit = {},
+    onSwipeEnd: (Float) -> Unit = {},
+) {
     val tab = vm.current
     val colors = MaterialTheme.colorScheme
     val focusManager = LocalFocusManager.current
@@ -77,16 +86,33 @@ fun BottomBar(vm: BrowserViewModel, modifier: Modifier = Modifier) {
                 .fillMaxWidth()
                 // Fica acima do teclado ou da barra de navegação, o que for mais alto.
                 .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+                // Arrastar para os lados troca de aba; na última, para a esquerda abre uma nova.
+                .tabSwipeGesture(enabled = !editing && tab != null, onDrag = onSwipe, onEnd = onSwipeEnd)
         ) {
             HorizontalDivider(color = colors.outlineVariant)
             ProgressLine(visible = tab?.loading == true, fraction = (tab?.progress ?: 0) / 100f)
 
-            // Barra de endereço
-            Row(
+            // Barra de endereço, que desliza junto com o dedo ao trocar de aba
+            Box(
                 Modifier
                     .padding(horizontal = 16.dp, vertical = 8.dp)
                     .fillMaxWidth()
                     .height(48.dp)
+            ) {
+            SwipeHint(
+                offset = swipeOffset,
+                threshold = swipeThreshold,
+                nextLabel = vm.neighbor(1)?.label,
+                previousLabel = vm.neighbor(-1)?.label,
+                modifier = Modifier.matchParentSize(),
+            )
+            Row(
+                Modifier
+                    .matchParentSize()
+                    .graphicsLayer {
+                        translationX = swipeOffset
+                        alpha = 1f - (abs(swipeOffset) / (swipeThreshold * 3f)).coerceIn(0f, 0.6f)
+                    }
                     .clip(RoundedCornerShape(50))
                     .background(colors.surfaceVariant)
                     .padding(start = 16.dp, end = 4.dp),
@@ -153,6 +179,7 @@ fun BottomBar(vm: BrowserViewModel, modifier: Modifier = Modifier) {
                             if (tab.loading) "Parar carregamento" else "Recarregar",
                         ) { vm.reloadOrStop() }
                 }
+            }
             }
 
             // Botões

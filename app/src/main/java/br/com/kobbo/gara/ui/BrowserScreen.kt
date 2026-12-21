@@ -6,7 +6,11 @@ import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
 import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -25,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -32,11 +37,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -46,6 +54,8 @@ import br.com.kobbo.gara.browser.BrowserViewModel
 import br.com.kobbo.gara.browser.Panel
 import br.com.kobbo.gara.browser.Tab
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.abs
 import org.mozilla.geckoview.GeckoView
 
 @Composable
@@ -88,6 +98,53 @@ fun BrowserScreen(vm: BrowserViewModel) {
     val barOffset by animateIntAsState(if (barHidden && canHide) hideAmount else 0, label = "barOffset")
     // Quanto da página fica atrás da barra (o Gecko recorta essa faixa para elementos fixos).
     val overlap = (barHeight - barOffset - imeBottom).coerceAtLeast(0)
+
+    // ---- Deslizar entre abas ----
+    val scope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
+    val swipe = remember { Animatable(0f) }
+    var barWidth by remember { mutableIntStateOf(0) }
+    val swipeThreshold = with(density) { 96.dp.toPx() }
+    var pastThreshold by remember { mutableStateOf(false) }
+
+    fun onSwipe(dx: Float) {
+        // Sem aba anterior, o arrasto para a direita resiste.
+        val resist = swipe.value + dx > 0 && vm.neighbor(-1) == null
+        val next = swipe.value + if (resist) dx * 0.25f else dx
+        val crossed = abs(next) > swipeThreshold && !(next > 0 && vm.neighbor(-1) == null)
+        if (crossed != pastThreshold) {
+            pastThreshold = crossed
+            if (crossed) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+        scope.launch { swipe.snapTo(next) }
+    }
+
+    fun onSwipeEnd(velocity: Float) {
+        pastThreshold = false
+        scope.launch {
+            val offset = swipe.value
+            val width = barWidth.toFloat().coerceAtLeast(swipeThreshold * 2)
+            val fling = with(density) { 1000.dp.toPx() }
+            val goNext = offset < -swipeThreshold || (offset < 0 && velocity < -fling)
+            val goPrevious = vm.neighbor(-1) != null &&
+                (offset > swipeThreshold || (offset > 0 && velocity > fling))
+            when {
+                goNext -> {
+                    swipe.animateTo(-width, tween(140))
+                    vm.switchTab(1)
+                    swipe.snapTo(width)
+                    swipe.animateTo(0f, tween(200))
+                }
+                goPrevious -> {
+                    swipe.animateTo(width, tween(140))
+                    vm.switchTab(-1)
+                    swipe.snapTo(-width)
+                    swipe.animateTo(0f, tween(200))
+                }
+                else -> swipe.animateTo(0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy))
+            }
+        }
+    }
 
     // ---- Miniaturas das abas ----
     var geckoView by remember { mutableStateOf<GeckoView?>(null) }
@@ -152,8 +209,15 @@ fun BrowserScreen(vm: BrowserViewModel) {
                 vm,
                 Modifier
                     .align(Alignment.BottomCenter)
-                    .onSizeChanged { barHeight = it.height }
+                    .onSizeChanged {
+                        barHeight = it.height
+                        barWidth = it.width
+                    }
                     .offset { IntOffset(0, barOffset) },
+                swipeOffset = swipe.value,
+                swipeThreshold = swipeThreshold,
+                onSwipe = ::onSwipe,
+                onSwipeEnd = ::onSwipeEnd,
             )
 
             when (vm.panel) {

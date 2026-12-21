@@ -107,6 +107,23 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         return tab
     }
 
+    /** Aba vizinha da atual, entre as do mesmo tipo (normais ou privadas). */
+    fun neighbor(step: Int): Tab? {
+        val tab = current ?: return null
+        val list = tabs.filter { it.isPrivate == tab.isPrivate }
+        val index = list.indexOf(tab)
+        return if (index < 0) null else list.getOrNull(index + step)
+    }
+
+    /** Vai para a próxima aba (step 1) ou a anterior (-1). Depois da última, abre uma nova. */
+    fun switchTab(step: Int) {
+        val target = neighbor(step)
+        when {
+            target != null -> setCurrent(target)
+            step > 0 -> newTab(isPrivate = current?.isPrivate == true)
+        }
+    }
+
     fun select(tab: Tab) {
         setCurrent(tab)
         panel = null

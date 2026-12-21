@@ -9,7 +9,8 @@ Navegador para Android da Kobbo, feito em Kotlin com Jetpack Compose sobre o
 - Voltar, avançar, recarregar e parar, com barra de progresso e cadeado de conexão segura.
 - Puxar a página para baixo, no topo, para atualizar. A barra se esconde ao rolar para baixo e volta ao rolar para cima.
 - Vídeos em tela cheia, girando a tela quando o vídeo é deitado.
-- Abas normais e privadas, com gerenciador em grade. As abas normais voltam quando o app reabre,
+- Abas normais e privadas, com gerenciador em grade. Arrastar a barra de baixo para os lados troca de
+  aba; na última aba, arrastar para a esquerda abre uma aba nova. As abas normais voltam quando o app reabre,
   com o histórico de navegação de cada uma.
 - Links com `target="_blank"` abrem numa aba nova; links para apps (`mailto:`, `tel:`, `intent:`) abrem o app.
 - Diálogos das páginas: alertas, confirmações, campos de texto, listas `<select>` (simples, múltiplas e
