@@ -994,7 +994,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
 private fun WebResponse.header(name: String): String? =
     headers.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value
 
-private suspend fun <T> GeckoResult<T>.awaitResult(): T = suspendCancellableCoroutine { continuation ->
+private suspend fun <T> GeckoResult<T>.awaitResult(): T? = suspendCancellableCoroutine { continuation ->
     accept(
         { value -> if (continuation.isActive) continuation.resume(value) },
         { error -> if (continuation.isActive) continuation.resumeWithException(error ?: IllegalStateException()) },
