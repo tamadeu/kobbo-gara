@@ -18,6 +18,8 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import android.util.Log
+import br.com.kobbo.gara.BuildConfig
 import br.com.kobbo.gara.GaraApp
 import br.com.kobbo.gara.data.Bookmark
 import br.com.kobbo.gara.data.DownloadItem
@@ -739,6 +741,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
                     port.setDelegate(object : WebExtension.PortDelegate {
                         override fun onPortMessage(message: Any, port: WebExtension.Port) {
                             val json = message as? JSONObject ?: return
+                            if (BuildConfig.DEBUG) Log.d("Gara", "Leitor: $json")
                             when (json.optString("type")) {
                                 "readerable" -> tab.readerable = json.optBoolean("value")
                                 "reader" -> {

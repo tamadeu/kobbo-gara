@@ -46,6 +46,8 @@ jobs:
             sleep 25
             adb shell am start -W -a android.intent.action.VIEW -d https://example.com br.com.kobbo.gara.debug
             sleep 15
+            adb shell am start -W -a android.intent.action.VIEW -d https://pt.wikipedia.org/wiki/Mozilla_Firefox br.com.kobbo.gara.debug
+            sleep 20
             W=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1 | cut -dx -f1); H=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1 | cut -dx -f2); Y=$((H - H / 9)); adb shell input swipe $((W * 8 / 10)) $Y $((W / 10)) $Y 250
             sleep 5
             W=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1 | cut -dx -f1); H=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1 | cut -dx -f2); Y=$((H - H / 9)); adb shell input swipe $((W / 10)) $Y $((W * 8 / 10)) $Y 250
@@ -60,6 +62,7 @@ jobs:
         run: |
           echo "== Processo =="; cat pid.txt || true
           echo "== Crashes =="; cat crash.txt || true
+          echo "== Gara =="; grep -E " Gara *:" logcat.txt | head -n 20 || true
           echo "== Extensão =="; grep -iE "extens|gara@kobbo|WebExtension|addons" logcat.txt | grep -iE "error|fail|não foi|exception|warn" | head -n 40 || true
           echo "== Erros do app =="; grep -E "AndroidRuntime|FATAL|br.com.kobbo.gara|GeckoRuntime|Gecko" logcat.txt | grep -iE "fatal|exception|error|caused by|at br\.|at org\.mozilla" | head -n 120 || true
           if [ -s crash.txt ]; then exit 1; fi

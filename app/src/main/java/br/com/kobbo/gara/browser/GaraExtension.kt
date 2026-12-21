@@ -38,10 +38,12 @@ class GaraExtension(private val context: Context, private val runtime: GeckoRunt
         watchNetwork()
         runtime.webExtensionController.ensureBuiltIn(URL, ID).accept({ ext ->
             if (ext == null) return@accept
+            Log.i("Gara", "Extensão do Gara instalada: ${ext.id}")
             extension = ext
             runtime.webExtensionController.setAllowedInPrivateBrowsing(ext, true)
             ext.setMessageDelegate(object : WebExtension.MessageDelegate {
                 override fun onConnect(port: WebExtension.Port) {
+                    Log.i("Gara", "Economia de dados conectada")
                     backgroundPort = port
                     port.setDelegate(object : WebExtension.PortDelegate {
                         override fun onPortMessage(message: Any, port: WebExtension.Port) = Unit
