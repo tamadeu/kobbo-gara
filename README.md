@@ -3,7 +3,7 @@
 Navegador para Android da Kobbo, feito em Kotlin com Jetpack Compose sobre o
 [GeckoView](https://mozilla.github.io/geckoview/), o motor do Firefox.
 
-## O que já funciona (0.3)
+## O que já funciona (0.4)
 
 - Navegação com a barra de endereço embaixo: digite um endereço ou uma busca no Kobbo Search.
 - Voltar, avançar, recarregar e parar, com barra de progresso e cadeado de conexão segura.
@@ -18,21 +18,23 @@ Navegador para Android da Kobbo, feito em Kotlin com Jetpack Compose sobre o
   com grupos), seletores de data, hora e cor, envio de arquivos e login HTTP.
 - Senhas salvas: o Gara pergunta se quer salvar e preenche depois. Ficam criptografadas com uma chave
   do Android Keystore, só no aparelho.
-- Downloads na pasta Downloads do aparelho, com progresso na notificação e lista para abrir os arquivos.
+- Downloads na pasta Downloads do aparelho, com progresso na notificação, pausar e retomar (de onde
+  parou, quando o servidor permite) e lista para abrir os arquivos.
 - Permissões dos sites: localização, câmera, microfone e notificações, sempre perguntando antes.
   Notificações dos sites aparecem como notificações do Android.
 - Miniaturas reais das páginas no gerenciador de abas.
 - Histórico com busca (abas privadas não entram) e favoritos, que viram os atalhos da tela de nova aba.
 - Proteção contra rastreadores no modo estrito e isolamento de cookies de terceiros.
-- Pode ser escolhido como navegador padrão do Android.
+- Configurações: busca padrão (Kobbo Search, DuckDuckGo, Google, Bing, Ecosia), tema, proteção contra
+  rastreadores estrita ou padrão, esconder a barra, puxar para atualizar, permissões de cada site,
+  limpar dados de navegação e tornar o Gara o navegador padrão.
 - Tema claro e escuro com as cores e as fontes (Inter e Space Grotesk) do design system Kobbo e ícone
   adaptativo (com versão temática).
 
 ## Próximos passos
 
-- Tela de configurações: busca padrão, limpar dados, permissões dadas a cada site.
-- Pausar e retomar downloads.
-- Leitor de página e modo de economia de dados.
+- Leitor de página (extensão embutida com Readability).
+- Modo de economia de dados.
 
 ## Como compilar
 

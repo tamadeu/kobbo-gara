@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -28,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -66,7 +68,7 @@ private val ptBR: Locale = Locale.forLanguageTag("pt-BR")
 
 /** Moldura comum das telas da biblioteca: título, voltar e conteúdo em lista. */
 @Composable
-private fun LibraryScaffold(
+internal fun LibraryScaffold(
     title: String,
     onClose: () -> Unit,
     actions: @Composable RowScope.() -> Unit = {},
@@ -181,7 +183,7 @@ private fun LibraryRow(
 }
 
 @Composable
-private fun SectionHeader(text: String) {
+internal fun SectionHeader(text: String) {
     Text(
         text,
         modifier = Modifier.padding(start = 8.dp, top = 16.dp, bottom = 6.dp),
@@ -309,28 +311,105 @@ fun BookmarksScreen(vm: BrowserViewModel) {
 
 @Composable
 fun DownloadsScreen(vm: BrowserViewModel) {
-    val context = LocalContext.current
     LibraryScaffold(
         title = "Downloads",
         onClose = { vm.panel = null },
         empty = if (vm.downloads.isEmpty()) "Os arquivos que você baixar aparecem aqui e ficam na pasta Downloads." else null,
     ) {
         items(vm.downloads, key = { it.id }) { item ->
-            val status = when (item.status) {
-                DownloadItem.RUNNING -> "Baixando…"
-                DownloadItem.FAILED -> "Falhou"
-                else -> Formatter.formatShortFileSize(context, item.size)
-            }
-            LibraryRow(
-                title = item.name,
-                subtitle = status,
-                letter = item.name.substringAfterLast('.', "").take(3).uppercase(ptBR).ifEmpty { "·" },
-                onClick = if (item.status == DownloadItem.DONE) ({ vm.openDownload(item) }) else null,
-                trailingIcon = R.drawable.ic_close,
-                trailingDescription = "Remover da lista",
-                onTrailing = { vm.removeDownload(item) },
+            DownloadRow(vm, item)
+        }
+    }
+}
+
+@Composable
+private fun DownloadRow(vm: BrowserViewModel, item: DownloadItem) {
+    val context = LocalContext.current
+    val colors = MaterialTheme.colorScheme
+    fun size(bytes: Long) = Formatter.formatShortFileSize(context, bytes)
+
+    val live = vm.downloadProgress[item.id]
+    val running = item.status == DownloadItem.RUNNING
+    val bytes = live ?: item.bytes
+    val fraction = if (item.total > 0) (bytes.toFloat() / item.total).coerceIn(0f, 1f) else null
+    val status = when (item.status) {
+        DownloadItem.RUNNING -> when {
+            fraction != null -> "${size(bytes)} de ${size(item.total)} · ${(fraction * 100).toInt()}%"
+            bytes > 0 -> "${size(bytes)} baixados"
+            else -> "Começando…"
+        }
+        DownloadItem.PAUSED ->
+            if (item.total > 0) "Pausado · ${size(bytes)} de ${size(item.total)}" else "Pausado · ${size(bytes)}"
+        DownloadItem.FAILED -> "Falhou · toque em continuar para tentar de novo"
+        else -> size(item.size)
+    }
+
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .then(if (item.status == DownloadItem.DONE) Modifier.clickable { vm.openDownload(item) } else Modifier)
+            .heightIn(min = 64.dp)
+            .padding(start = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(36.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(colors.surface),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                item.name.substringAfterLast('.', "").take(3).uppercase(ptBR).ifEmpty { "·" },
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.onSurfaceVariant,
             )
         }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(item.name, fontSize = 15.sp, color = colors.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (running || item.status == DownloadItem.PAUSED) {
+                if (running && fraction == null) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp))
+                } else {
+                    LinearProgressIndicator(
+                        progress = { fraction ?: 0f },
+                        modifier = Modifier.fillMaxWidth().height(3.dp),
+                        color = if (running) colors.primary else colors.onSurfaceVariant,
+                    )
+                }
+            }
+            Text(
+                status,
+                fontSize = 13.sp,
+                color = if (item.status == DownloadItem.FAILED) colors.error else colors.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        when (item.status) {
+            DownloadItem.RUNNING -> SmallAction(R.drawable.ic_pause, "Pausar ${item.name}") { vm.pauseDownload(item) }
+            DownloadItem.PAUSED, DownloadItem.FAILED ->
+                SmallAction(R.drawable.ic_play, "Continuar ${item.name}") { vm.resumeDownload(item) }
+        }
+        SmallAction(
+            R.drawable.ic_close,
+            if (item.status == DownloadItem.DONE) "Remover ${item.name} da lista" else "Cancelar ${item.name}",
+        ) { vm.removeDownload(item) }
+    }
+}
+
+@Composable
+private fun SmallAction(icon: Int, description: String, onClick: () -> Unit) {
+    IconButton(onClick = onClick, modifier = Modifier.size(44.dp)) {
+        Icon(
+            painterResource(icon),
+            contentDescription = description,
+            modifier = Modifier.size(18.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

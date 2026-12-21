@@ -11,21 +11,30 @@ import android.webkit.URLUtil
 import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import br.com.kobbo.gara.BuildConfig
 import br.com.kobbo.gara.GaraApp
 import br.com.kobbo.gara.data.Bookmark
 import br.com.kobbo.gara.data.DownloadItem
 import br.com.kobbo.gara.data.DownloadWriter
 import br.com.kobbo.gara.data.HistoryItem
 import br.com.kobbo.gara.data.TabsStore
+import br.com.kobbo.gara.data.ThemeMode
+import br.com.kobbo.gara.data.TrackingLevel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.cancellation.CancellationException
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import java.io.InputStream
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -54,6 +63,9 @@ import org.mozilla.geckoview.GeckoSession.PromptDelegate.PromptResponse
 import org.mozilla.geckoview.GeckoSession.PromptDelegate.RepostConfirmPrompt
 import org.mozilla.geckoview.GeckoSession.PromptDelegate.TextPrompt
 import org.mozilla.geckoview.GeckoSessionSettings
+import org.mozilla.geckoview.GeckoWebExecutor
+import org.mozilla.geckoview.StorageController
+import org.mozilla.geckoview.WebRequest
 import org.mozilla.geckoview.MediaSession
 import org.mozilla.geckoview.WebResponse
 
@@ -96,6 +108,10 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     init {
         restoreTabs()
         refreshBookmarks()
+        // Downloads que estavam rodando quando o app fechou ficam pausados.
+        viewModelScope.launch(Dispatchers.IO) {
+            library.pauseInterrupted { DownloadWriter.sizeOf(getApplication(), Uri.parse(it)) }
+        }
     }
 
     // ---- Abas ----
@@ -267,7 +283,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
 
     fun load(input: String) {
         val tab = current ?: newTab()
-        tab.session.loadUri(UrlInput.toUrl(input, BuildConfig.SEARCH_URL))
+        tab.session.loadUri(UrlInput.toUrl(input, settings.searchEngine.template))
     }
 
     /** Abre um endereço da biblioteca (histórico, favoritos) na aba atual. */
@@ -319,7 +335,8 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
             Panel.BOOKMARKS -> refreshBookmarks()
             Panel.DOWNLOADS -> refreshDownloads()
             Panel.LOGINS -> refreshLogins()
-            Panel.TABS -> Unit
+            Panel.SITE_PERMISSIONS -> refreshSitePermissions()
+            Panel.TABS, Panel.SETTINGS -> Unit
         }
     }
 
@@ -378,6 +395,11 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- Downloads ----
 
+    /** Bytes já gravados de cada download em andamento, para a barra de progresso. */
+    val downloadProgress = mutableStateMapOf<Long, Long>()
+    private val downloadJobs = HashMap<Long, Job>()
+    private val removingDownloads = HashSet<Long>()
+
     fun refreshDownloads() {
         viewModelScope.launch {
             val list = withContext(Dispatchers.IO) { library.downloads() }
@@ -386,9 +408,52 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Tira da lista. Se o download não terminou, apaga também o arquivo incompleto. */
     fun removeDownload(item: DownloadItem) {
+        removingDownloads.add(item.id)
+        downloadJobs.remove(item.id)?.cancel()
         downloads.remove(item)
-        viewModelScope.launch(Dispatchers.IO) { library.deleteDownload(item.id) }
+        downloadProgress.remove(item.id)
+        downloadNotifier.cancel(item.id)
+        val incomplete = item.status != DownloadItem.DONE
+        viewModelScope.launch(Dispatchers.IO) {
+            if (incomplete) item.uri?.let { DownloadWriter.delete(getApplication(), Uri.parse(it)) }
+            library.deleteDownload(item.id)
+        }
+    }
+
+    fun pauseDownload(item: DownloadItem) {
+        downloadJobs[item.id]?.cancel()
+    }
+
+    /** Continua de onde parou, se o servidor permitir; senão, recomeça do zero. */
+    fun resumeDownload(item: DownloadItem) {
+        if (downloadJobs.containsKey(item.id)) return
+        val url = item.url
+        val uri = item.uri?.let(Uri::parse)
+        if (url == null || uri == null) {
+            toast("Este download não pode ser retomado")
+            return
+        }
+        val request = WebRequest.Builder(url)
+            .apply { if (item.bytes > 0) addHeader("Range", "bytes=${item.bytes}-") }
+            .build()
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { library.updateDownload(item.id, DownloadItem.RUNNING, item.bytes) }
+            refreshDownloads()
+            val response = runCatching { GeckoWebExecutor(runtime).fetch(request).awaitResult() }.getOrNull()
+            val body = response?.body
+            if (response == null || body == null || response.statusCode !in 200..299) {
+                withContext(Dispatchers.IO) { library.updateDownload(item.id, DownloadItem.FAILED, item.bytes) }
+                refreshDownloads()
+                toast("Não foi possível retomar ${item.name}")
+                return@launch
+            }
+            val partial = response.statusCode == 206
+            val start = if (partial) item.bytes else 0L
+            val total = if (partial) item.total else response.header("Content-Length")?.toLongOrNull() ?: item.total
+            runDownload(item.id, item.name, item.mime, uri, body, start, total)
+        }
     }
 
     fun openDownload(item: DownloadItem) {
@@ -404,43 +469,79 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun startDownload(response: WebResponse) {
-        val headers = response.headers
-        fun header(name: String) = headers.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value
-        val mime = header("Content-Type")?.substringBefore(';')?.trim()?.ifEmpty { null }
-        val name = URLUtil.guessFileName(response.uri, header("Content-Disposition"), mime)
+        val mime = response.header("Content-Type")?.substringBefore(';')?.trim()?.ifEmpty { null }
+        val name = URLUtil.guessFileName(response.uri, response.header("Content-Disposition"), mime)
+        val total = response.header("Content-Length")?.toLongOrNull() ?: -1L
         val body = response.body
         if (body == null) {
             toast("Não foi possível baixar $name")
             return
         }
+        if (Build.VERSION.SDK_INT >= 33) {
+            requestAndroidPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS)) {}
+        }
         viewModelScope.launch {
-            val id = withContext(Dispatchers.IO) { library.insertDownload(name, mime) }
-            refreshDownloads()
-            toast("Baixando $name")
-            val total = header("Content-Length")?.toLongOrNull() ?: -1L
-            if (Build.VERSION.SDK_INT >= 33) {
-                requestAndroidPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS)) {}
-            }
-            val result = withContext(Dispatchers.IO) {
+            val created = withContext(Dispatchers.IO) {
                 runCatching {
-                    DownloadWriter.write(getApplication(), name, mime, body) { bytes ->
-                        downloadNotifier.progress(id, name, bytes, total)
-                    }
+                    val uri = DownloadWriter.create(getApplication(), name, mime)
+                    uri to library.insertDownload(name, mime, response.uri, total, uri.toString())
                 }
             }
-            result.fold(
-                onSuccess = { (uri, _) -> downloadNotifier.done(id, name, uri, mime) },
-                onFailure = { downloadNotifier.failed(id, name) },
-            )
-            withContext(Dispatchers.IO) {
-                result.fold(
-                    onSuccess = { (uri, size) -> library.finishDownload(id, DownloadItem.DONE, size, uri.toString()) },
-                    onFailure = { library.finishDownload(id, DownloadItem.FAILED, 0, null) },
-                )
+            val (uri, id) = created.getOrElse {
+                runCatching { body.close() }
+                toast("Não foi possível baixar $name")
+                return@launch
             }
             refreshDownloads()
-            toast(if (result.isSuccess) "Download concluído: $name" else "O download de $name falhou")
+            toast("Baixando $name")
+            runDownload(id, name, mime, uri, body, 0L, total)
         }
+    }
+
+    private fun runDownload(id: Long, name: String, mime: String?, uri: Uri, body: InputStream, start: Long, total: Long) {
+        val job = viewModelScope.launch {
+            downloadProgress[id] = start
+            var written = start
+            var lastUiUpdate = 0L
+            try {
+                val size = withContext(Dispatchers.IO) {
+                    val context = coroutineContext
+                    DownloadWriter.write(getApplication(), uri, body, start) { bytes ->
+                        context.ensureActive()
+                        written = bytes
+                        downloadNotifier.progress(id, name, bytes, total)
+                        val now = System.currentTimeMillis()
+                        if (now - lastUiUpdate > 300) {
+                            lastUiUpdate = now
+                            downloadProgress[id] = bytes
+                        }
+                    }
+                }
+                withContext(Dispatchers.IO) {
+                    DownloadWriter.finish(getApplication(), uri)
+                    library.finishDownload(id, DownloadItem.DONE, size, null)
+                }
+                downloadNotifier.done(id, name, uri, mime)
+                toast("Download concluído: $name")
+            } catch (e: CancellationException) {
+                withContext(NonCancellable + Dispatchers.IO) {
+                    runCatching { body.close() }
+                    if (id !in removingDownloads) library.updateDownload(id, DownloadItem.PAUSED, written)
+                }
+                if (id !in removingDownloads) downloadNotifier.paused(id, name, written, total)
+                throw e
+            } catch (e: Exception) {
+                withContext(Dispatchers.IO) { library.updateDownload(id, DownloadItem.FAILED, written) }
+                downloadNotifier.failed(id, name)
+                toast("O download de $name falhou")
+            } finally {
+                downloadJobs.remove(id)
+                downloadProgress.remove(id)
+                removingDownloads.remove(id)
+                refreshDownloads()
+            }
+        }
+        downloadJobs[id] = job
     }
 
     // ---- Senhas salvas ----
@@ -456,6 +557,74 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteLogin(entry: LoginEntry) {
         savedLogins.remove(entry)
         viewModelScope.launch(Dispatchers.IO) { logins.delete(entry.guid) }
+    }
+
+    // ---- Configurações ----
+
+    val settings = garaApp.settings
+
+    fun setTracking(level: TrackingLevel) {
+        settings.updateTracking(level)
+        garaApp.applyTracking(level)
+    }
+
+    fun setTheme(mode: ThemeMode) {
+        settings.updateTheme(mode)
+        garaApp.applyTheme(mode)
+    }
+
+    /** Permissões que a pessoa já deu ou negou a cada site. */
+    val savedSitePermissions = mutableStateListOf<ContentPermission>()
+
+    fun refreshSitePermissions() {
+        runtime.storageController.allPermissions.accept({ list ->
+            savedSitePermissions.clear()
+            savedSitePermissions.addAll(
+                list.orEmpty().filter {
+                    !it.privateMode && it.permission in MANAGED_PERMISSIONS &&
+                        (it.value == ContentPermission.VALUE_ALLOW || it.value == ContentPermission.VALUE_DENY)
+                }
+            )
+        }, { })
+    }
+
+    /** VALUE_ALLOW, VALUE_DENY, ou VALUE_PROMPT para esquecer a decisão. */
+    fun setSitePermission(permission: ContentPermission, value: Int) {
+        runtime.storageController.setPermission(permission, value)
+        refreshSitePermissions()
+    }
+
+    fun clearBrowsingData(
+        history: Boolean,
+        siteData: Boolean,
+        cache: Boolean,
+        permissions: Boolean,
+        downloadList: Boolean,
+        openTabs: Boolean,
+    ) {
+        var flags = 0L
+        if (siteData) {
+            flags = flags or StorageController.ClearFlags.COOKIES or StorageController.ClearFlags.DOM_STORAGES or
+                StorageController.ClearFlags.SITE_DATA or StorageController.ClearFlags.AUTH_SESSIONS
+        }
+        if (cache) flags = flags or StorageController.ClearFlags.ALL_CACHES
+        if (permissions) flags = flags or StorageController.ClearFlags.PERMISSIONS or StorageController.ClearFlags.SITE_SETTINGS
+        if (flags != 0L) runtime.storageController.clearData(flags)
+        if (openTabs) {
+            closeAll(isPrivate = true)
+            closeAll(isPrivate = false)
+            lastClosed = null
+        }
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                if (history) library.clearHistory()
+                if (downloadList) library.clearFinishedDownloads()
+            }
+            if (history) this@BrowserViewModel.history.clear()
+            if (downloadList) refreshDownloads()
+            if (permissions) refreshSitePermissions()
+            toast("Dados apagados")
+        }
     }
 
     // ---- Permissões ----
@@ -809,9 +978,25 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private companion object {
+        val MANAGED_PERMISSIONS = setOf(
+            GeckoSession.PermissionDelegate.PERMISSION_GEOLOCATION,
+            GeckoSession.PermissionDelegate.PERMISSION_DESKTOP_NOTIFICATION,
+            GeckoSession.PermissionDelegate.PERMISSION_STORAGE_ACCESS,
+        )
+
         val WEB_SCHEMES = setOf(
             "http", "https", "about", "data", "blob", "file", "resource", "javascript",
             "moz-extension", "view-source", "chrome",
         )
     }
+}
+
+private fun WebResponse.header(name: String): String? =
+    headers.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value
+
+private suspend fun <T> GeckoResult<T>.awaitResult(): T = suspendCancellableCoroutine { continuation ->
+    accept(
+        { value -> if (continuation.isActive) continuation.resume(value) },
+        { error -> if (continuation.isActive) continuation.resumeWithException(error ?: IllegalStateException()) },
+    )
 }

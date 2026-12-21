@@ -66,7 +66,9 @@ fun BrowserScreen(vm: BrowserViewModel) {
     val activity = LocalContext.current as? Activity
 
     BackHandler(enabled = fullscreen) { vm.exitFullScreen() }
-    BackHandler(enabled = !fullscreen && vm.panel != null) { vm.panel = null }
+    BackHandler(enabled = !fullscreen && vm.panel != null) {
+        vm.panel = if (vm.panel == Panel.SITE_PERMISSIONS) Panel.SETTINGS else null
+    }
     BackHandler(enabled = !fullscreen && vm.panel == null && tab?.canGoBack == true) { vm.goBack() }
 
     FullscreenEffect(activity, fullscreen, landscape = tab?.let { it.fullscreen && it.videoLandscape } == true)
@@ -76,7 +78,8 @@ fun BrowserScreen(vm: BrowserViewModel) {
     var barHidden by remember { mutableStateOf(false) }
     val navBottom = WindowInsets.navigationBars.getBottom(density)
     val imeBottom = WindowInsets.ime.getBottom(density)
-    val canHide = tab != null && !tab.isHome && !tab.loading && imeBottom == 0 && vm.panel == null
+    val canHide = vm.settings.hideToolbarOnScroll &&
+        tab != null && !tab.isHome && !tab.loading && imeBottom == 0 && vm.panel == null
 
     LaunchedEffect(tab) {
         val t = tab ?: return@LaunchedEffect
@@ -191,6 +194,7 @@ fun BrowserScreen(vm: BrowserViewModel) {
                 tab = tab,
                 toolbarMaxHeight = if (fullscreen) 0 else barHeight,
                 clipping = if (fullscreen) 0 else -overlap,
+                pullToRefresh = vm.settings.pullToRefresh,
                 onRefresh = vm::refresh,
                 onView = { geckoView = it },
             )
@@ -226,6 +230,8 @@ fun BrowserScreen(vm: BrowserViewModel) {
                 Panel.BOOKMARKS -> BookmarksScreen(vm)
                 Panel.DOWNLOADS -> DownloadsScreen(vm)
                 Panel.LOGINS -> LoginsScreen(vm)
+                Panel.SETTINGS -> SettingsScreen(vm)
+                Panel.SITE_PERMISSIONS -> SitePermissionsScreen(vm)
                 null -> Unit
             }
         }
@@ -292,6 +298,7 @@ private fun GeckoContent(
     tab: Tab?,
     toolbarMaxHeight: Int,
     clipping: Int,
+    pullToRefresh: Boolean,
     onRefresh: () -> Unit,
     onView: (GeckoView) -> Unit,
 ) {
@@ -318,6 +325,7 @@ private fun GeckoContent(
         },
         update = { layout ->
             val view = layout.gecko
+            layout.isEnabled = pullToRefresh
             layout.isRefreshing = tab?.refreshing == true
 
             if (state.toolbarMaxHeight != toolbarMaxHeight) {

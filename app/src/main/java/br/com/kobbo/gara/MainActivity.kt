@@ -1,12 +1,17 @@
 package br.com.kobbo.gara
 
 import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.LaunchedEffect
 import br.com.kobbo.gara.browser.BrowserViewModel
+import br.com.kobbo.gara.data.ThemeMode
 import br.com.kobbo.gara.data.WebNotifications
 import br.com.kobbo.gara.ui.BrowserScreen
 import br.com.kobbo.gara.ui.theme.GaraTheme
@@ -19,8 +24,19 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) handleIntent(intent)
+        val settings = (application as GaraApp).settings
         setContent {
-            GaraTheme {
+            val dark = when (settings.theme) {
+                ThemeMode.SYSTEM -> isSystemInDarkTheme()
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+            }
+            // Ícones da barra de status e da navegação acompanham o tema escolhido.
+            LaunchedEffect(dark) {
+                val style = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark }
+                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+            }
+            GaraTheme(dark = dark) {
                 BrowserScreen(viewModel)
             }
         }

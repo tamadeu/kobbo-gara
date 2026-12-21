@@ -101,6 +101,7 @@ fun MenuSheet(vm: BrowserViewModel, tab: Tab, onDismiss: () -> Unit) {
                 MenuRow(R.drawable.ic_history, "Histórico", onClick = { vm.openPanel(Panel.HISTORY) })
                 MenuRow(R.drawable.ic_download, "Downloads", onClick = { vm.openPanel(Panel.DOWNLOADS) })
                 MenuRow(R.drawable.ic_key, "Senhas salvas", onClick = { vm.openPanel(Panel.LOGINS) })
+                MenuRow(R.drawable.ic_settings, "Configurações", onClick = { vm.openPanel(Panel.SETTINGS) })
             }
 
             Column(

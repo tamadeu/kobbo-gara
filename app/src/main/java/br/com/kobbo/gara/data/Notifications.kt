@@ -83,6 +83,21 @@ class DownloadNotifier(private val context: Context) {
         context.notifySafely(TAG, id.toInt(), builder)
     }
 
+    fun paused(id: Long, name: String, bytes: Long, total: Long) {
+        lastUpdate.remove(id)
+        val builder = base(name)
+            .setSmallIcon(R.drawable.ic_stat_gara)
+            .setContentText("Pausado. Retome em Downloads, no menu do Gara.")
+            .setOngoing(false)
+        if (total > 0) builder.setProgress(100, ((bytes * 100) / total).toInt().coerceIn(0, 100), false)
+        context.notifySafely(TAG, id.toInt(), builder)
+    }
+
+    fun cancel(id: Long) {
+        lastUpdate.remove(id)
+        NotificationManagerCompat.from(context).cancel(TAG, id.toInt())
+    }
+
     fun failed(id: Long, name: String) {
         lastUpdate.remove(id)
         val builder = base(name)

@@ -38,4 +38,4 @@ sealed class PendingPrompt(val result: GeckoResult<PromptResponse>) {
 }
 
 /** Telas que cobrem o navegador. */
-enum class Panel { TABS, HISTORY, BOOKMARKS, DOWNLOADS, LOGINS }
+enum class Panel { TABS, HISTORY, BOOKMARKS, DOWNLOADS, LOGINS, SETTINGS, SITE_PERMISSIONS }
