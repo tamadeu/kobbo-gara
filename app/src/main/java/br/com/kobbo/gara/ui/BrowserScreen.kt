@@ -1,6 +1,7 @@
 package br.com.kobbo.gara.ui
 
 import android.app.Activity
+import android.content.Context
 import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
 import android.view.ViewGroup
@@ -200,6 +201,18 @@ private fun FullscreenEffect(activity: Activity?, fullscreen: Boolean, landscape
     }
 }
 
+/**
+ * SwipeRefreshLayout com a GeckoView dentro. A referência fica guardada porque o
+ * SwipeRefreshLayout também tem o círculo de carregamento como filho.
+ */
+private class GeckoRefreshLayout(context: Context) : SwipeRefreshLayout(context) {
+    val gecko = GeckoView(context)
+
+    init {
+        addView(gecko, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+    }
+}
+
 /** Últimos valores passados à GeckoView, para não repetir chamadas a cada recomposição. */
 private class GeckoViewState {
     var toolbarMaxHeight = -1
@@ -227,13 +240,8 @@ private fun GeckoContent(
     AndroidView(
         modifier = Modifier.fillMaxSize(),
         factory = { context ->
-            val gecko = GeckoView(context)
-            onView(gecko)
-            SwipeRefreshLayout(context).apply {
-                addView(
-                    gecko,
-                    ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
-                )
+            GeckoRefreshLayout(context).apply {
+                onView(gecko)
                 setOnRefreshListener { refresh() }
                 // Só puxa para atualizar quando a página está no topo.
                 setOnChildScrollUpCallback { _, _ ->
@@ -245,7 +253,7 @@ private fun GeckoContent(
             }
         },
         update = { layout ->
-            val view = layout.getChildAt(0) as GeckoView
+            val view = layout.gecko
             layout.isRefreshing = tab?.refreshing == true
 
             if (state.toolbarMaxHeight != toolbarMaxHeight) {
@@ -267,6 +275,6 @@ private fun GeckoContent(
                 view.setSession(session)
             }
         },
-        onRelease = { layout -> (layout.getChildAt(0) as GeckoView).releaseSession() },
+        onRelease = { layout -> layout.gecko.releaseSession() },
     )
 }
