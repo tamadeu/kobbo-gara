@@ -58,7 +58,7 @@ fun BrowserScreen(vm: BrowserViewModel) {
     BackHandler(enabled = !fullscreen && vm.panel != null) { vm.panel = null }
     BackHandler(enabled = !fullscreen && vm.panel == null && tab?.canGoBack == true) { vm.goBack() }
 
-    FullscreenEffect(activity, fullscreen, landscape = fullscreen && tab?.videoLandscape == true)
+    FullscreenEffect(activity, fullscreen, landscape = tab?.let { it.fullscreen && it.videoLandscape } == true)
 
     // ---- Barra que se esconde ao rolar ----
     var barHeight by remember { mutableIntStateOf(0) }
