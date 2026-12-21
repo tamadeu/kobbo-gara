@@ -1,22 +1,62 @@
 package br.com.kobbo.gara.browser
 
 import android.app.Application
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import android.webkit.URLUtil
+import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
 import br.com.kobbo.gara.BuildConfig
 import br.com.kobbo.gara.GaraApp
+import br.com.kobbo.gara.data.Bookmark
+import br.com.kobbo.gara.data.DownloadItem
+import br.com.kobbo.gara.data.DownloadWriter
+import br.com.kobbo.gara.data.HistoryItem
+import br.com.kobbo.gara.data.TabsStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.mozilla.geckoview.AllowOrDeny
+import org.mozilla.geckoview.Autocomplete
+import org.mozilla.geckoview.Autocomplete.LoginEntry
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSession.PermissionDelegate.ContentPermission
 import org.mozilla.geckoview.GeckoSession.ProgressDelegate.SecurityInformation
+import org.mozilla.geckoview.GeckoSession.PromptDelegate
+import org.mozilla.geckoview.GeckoSession.PromptDelegate.AlertPrompt
+import org.mozilla.geckoview.GeckoSession.PromptDelegate.AuthPrompt
+import org.mozilla.geckoview.GeckoSession.PromptDelegate.AutocompleteRequest
+import org.mozilla.geckoview.GeckoSession.PromptDelegate.BasePrompt
+import org.mozilla.geckoview.GeckoSession.PromptDelegate.BeforeUnloadPrompt
+import org.mozilla.geckoview.GeckoSession.PromptDelegate.ButtonPrompt
+import org.mozilla.geckoview.GeckoSession.PromptDelegate.ChoicePrompt
+import org.mozilla.geckoview.GeckoSession.PromptDelegate.ColorPrompt
+import org.mozilla.geckoview.GeckoSession.PromptDelegate.DateTimePrompt
+import org.mozilla.geckoview.GeckoSession.PromptDelegate.FilePrompt
+import org.mozilla.geckoview.GeckoSession.PromptDelegate.PopupPrompt
+import org.mozilla.geckoview.GeckoSession.PromptDelegate.PromptInstanceDelegate
+import org.mozilla.geckoview.GeckoSession.PromptDelegate.PromptResponse
+import org.mozilla.geckoview.GeckoSession.PromptDelegate.RepostConfirmPrompt
+import org.mozilla.geckoview.GeckoSession.PromptDelegate.TextPrompt
 import org.mozilla.geckoview.GeckoSessionSettings
+import org.mozilla.geckoview.WebResponse
 
 class BrowserViewModel(app: Application) : AndroidViewModel(app) {
 
-    private val runtime = (app as GaraApp).runtime
+    private val garaApp = app as GaraApp
+    private val runtime = garaApp.runtime
+    private val library = garaApp.library
+    private val logins = garaApp.logins
+    private val tabsStore = TabsStore(app)
 
     val tabs = mutableStateListOf<Tab>()
 
@@ -26,11 +66,22 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     val current: Tab?
         get() = tabs.firstOrNull { it.id == currentId }
 
-    var showTabs by mutableStateOf(false)
+    var panel by mutableStateOf<Panel?>(null)
     var showMenu by mutableStateOf(false)
 
+    /** Pedidos da página esperando resposta; a interface mostra o primeiro. */
+    val prompts = mutableStateListOf<PendingPrompt>()
+
+    val bookmarks = mutableStateListOf<Bookmark>()
+    val history = mutableStateListOf<HistoryItem>()
+    val downloads = mutableStateListOf<DownloadItem>()
+    val savedLogins = mutableStateListOf<LoginEntry>()
+
+    private var saveJob: Job? = null
+
     init {
-        newTab()
+        restoreTabs()
+        refreshBookmarks()
     }
 
     // ---- Abas ----
@@ -38,14 +89,14 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     fun newTab(isPrivate: Boolean = false, url: String? = null): Tab {
         val tab = createTab(isPrivate, open = true)
         tabs.add(tab)
-        currentId = tab.id
+        setCurrent(tab)
         url?.let { tab.session.loadUri(it) }
         return tab
     }
 
     fun select(tab: Tab) {
-        currentId = tab.id
-        showTabs = false
+        setCurrent(tab)
+        panel = null
     }
 
     fun close(tab: Tab) {
@@ -53,19 +104,21 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         if (index < 0) return
         tabs.removeAt(index)
         if (currentId == tab.id) {
-            val sameKind = tabs.filter { it.isPrivate == tab.isPrivate }
-            currentId = (sameKind.lastOrNull() ?: tabs.lastOrNull())?.id
+            val next = tabs.lastOrNull { it.isPrivate == tab.isPrivate } ?: tabs.lastOrNull()
+            setCurrent(next)
         }
-        tab.session.close()
+        closeSessionLater(tab)
         if (tabs.none { !it.isPrivate } && current == null) newTab()
+        scheduleSave()
     }
 
     fun closeAll(isPrivate: Boolean) {
         val toClose = tabs.filter { it.isPrivate == isPrivate }
         tabs.removeAll(toClose)
-        toClose.forEach { it.session.close() }
-        if (current == null) currentId = tabs.lastOrNull()?.id
+        toClose.forEach { closeSessionLater(it) }
+        if (current == null) setCurrent(tabs.lastOrNull())
         if (tabs.none { !it.isPrivate }) newTab()
+        scheduleSave()
     }
 
     /** Link vindo de outro app (o Gara como navegador padrão). */
@@ -76,8 +129,72 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         } else {
             newTab(url = url)
         }
-        showTabs = false
+        panel = null
         showMenu = false
+    }
+
+    private fun setCurrent(tab: Tab?) {
+        if (tab != null) activate(tab)
+        currentId = tab?.id
+        scheduleSave()
+    }
+
+    /** Abre de verdade uma aba restaurada, com o histórico de navegação dela. */
+    private fun activate(tab: Tab) {
+        if (!tab.needsRestore) return
+        tab.needsRestore = false
+        tab.session.open(runtime)
+        val state = tab.sessionState?.let { GeckoSession.SessionState.fromString(it) }
+        val url = tab.url
+        when {
+            state != null -> tab.session.restoreState(state)
+            url != null && !tab.isHome -> tab.session.loadUri(url)
+        }
+    }
+
+    // Fecha a sessão depois que a GeckoView já trocou para outra aba.
+    private fun closeSessionLater(tab: Tab) {
+        viewModelScope.launch {
+            delay(300)
+            if (tab.session.isOpen) tab.session.close()
+        }
+    }
+
+    // ---- Restaurar abas ----
+
+    private fun restoreTabs() {
+        val (saved, selected) = tabsStore.load()
+        if (saved.isEmpty()) {
+            newTab()
+            return
+        }
+        saved.forEach { s ->
+            val tab = createTab(isPrivate = false, open = false)
+            tab.url = s.url
+            tab.title = s.title
+            tab.sessionState = s.state
+            tab.needsRestore = true
+            tabs.add(tab)
+        }
+        setCurrent(tabs.getOrNull(selected) ?: tabs.last())
+    }
+
+    fun saveTabsNow() {
+        saveJob?.cancel()
+        val normal = tabs.filter { !it.isPrivate }
+        val saved = normal.map {
+            TabsStore.SavedTab(url = if (it.isHome) null else it.url, title = it.title, state = it.sessionState)
+        }
+        val index = normal.indexOfFirst { it.id == currentId }.let { if (it < 0) normal.lastIndex else it }
+        viewModelScope.launch(Dispatchers.IO) { tabsStore.save(saved, index.coerceAtLeast(0)) }
+    }
+
+    private fun scheduleSave() {
+        saveJob?.cancel()
+        saveJob = viewModelScope.launch {
+            delay(1500)
+            saveTabsNow()
+        }
     }
 
     // ---- Navegação ----
@@ -87,6 +204,12 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         tab.session.loadUri(UrlInput.toUrl(input, BuildConfig.SEARCH_URL))
     }
 
+    /** Abre um endereço da biblioteca (histórico, favoritos) na aba atual. */
+    fun openUrl(url: String) {
+        load(url)
+        panel = null
+    }
+
     fun goBack() = current?.session?.goBack()
 
     fun goForward() = current?.session?.goForward()
@@ -94,6 +217,17 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     fun reloadOrStop() {
         val tab = current ?: return
         if (tab.loading) tab.session.stop() else tab.session.reload()
+    }
+
+    /** Puxar para atualizar. */
+    fun refresh() {
+        val tab = current ?: return
+        if (tab.isHome) {
+            tab.refreshing = false
+            return
+        }
+        tab.refreshing = true
+        tab.session.reload()
     }
 
     fun goHome() {
@@ -109,6 +243,161 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
             if (enabled) GeckoSessionSettings.VIEWPORT_MODE_DESKTOP
             else GeckoSessionSettings.VIEWPORT_MODE_MOBILE
         tab.session.reload()
+    }
+
+    fun openPanel(target: Panel) {
+        panel = target
+        showMenu = false
+        when (target) {
+            Panel.HISTORY -> refreshHistory()
+            Panel.BOOKMARKS -> refreshBookmarks()
+            Panel.DOWNLOADS -> refreshDownloads()
+            Panel.LOGINS -> refreshLogins()
+            Panel.TABS -> Unit
+        }
+    }
+
+    // ---- Favoritos ----
+
+    fun isBookmarked(url: String?): Boolean = url != null && bookmarks.any { it.url == url }
+
+    fun toggleBookmark(tab: Tab) {
+        val url = tab.url ?: return
+        if (tab.isHome) return
+        val remove = isBookmarked(url)
+        val title = tab.label
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                if (remove) library.removeBookmark(url) else library.addBookmark(url, title)
+            }
+            refreshBookmarks()
+            toast(if (remove) "Removido dos favoritos" else "Salvo nos favoritos")
+        }
+    }
+
+    fun removeBookmark(url: String) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { library.removeBookmark(url) }
+            refreshBookmarks()
+        }
+    }
+
+    private fun refreshBookmarks() {
+        viewModelScope.launch {
+            val list = withContext(Dispatchers.IO) { library.bookmarks() }
+            bookmarks.clear()
+            bookmarks.addAll(list)
+        }
+    }
+
+    // ---- Histórico ----
+
+    fun refreshHistory(query: String = "") {
+        viewModelScope.launch {
+            val list = withContext(Dispatchers.IO) { library.history(query) }
+            history.clear()
+            history.addAll(list)
+        }
+    }
+
+    fun deleteHistory(url: String) {
+        history.removeAll { it.url == url }
+        viewModelScope.launch(Dispatchers.IO) { library.deleteHistory(url) }
+    }
+
+    fun clearHistory() {
+        history.clear()
+        viewModelScope.launch(Dispatchers.IO) { library.clearHistory() }
+    }
+
+    // ---- Downloads ----
+
+    fun refreshDownloads() {
+        viewModelScope.launch {
+            val list = withContext(Dispatchers.IO) { library.downloads() }
+            downloads.clear()
+            downloads.addAll(list)
+        }
+    }
+
+    fun removeDownload(item: DownloadItem) {
+        downloads.remove(item)
+        viewModelScope.launch(Dispatchers.IO) { library.deleteDownload(item.id) }
+    }
+
+    fun openDownload(item: DownloadItem) {
+        val uri = item.uri ?: return
+        val intent = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(Uri.parse(uri), item.mime ?: "*/*")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            getApplication<Application>().startActivity(intent)
+        } catch (e: ActivityNotFoundException) {
+            toast("Nenhum app abre esse tipo de arquivo")
+        }
+    }
+
+    private fun startDownload(response: WebResponse) {
+        val headers = response.headers
+        fun header(name: String) = headers.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value
+        val mime = header("Content-Type")?.substringBefore(';')?.trim()?.ifEmpty { null }
+        val name = URLUtil.guessFileName(response.uri, header("Content-Disposition"), mime)
+        val body = response.body
+        if (body == null) {
+            toast("Não foi possível baixar $name")
+            return
+        }
+        viewModelScope.launch {
+            val id = withContext(Dispatchers.IO) { library.insertDownload(name, mime) }
+            refreshDownloads()
+            toast("Baixando $name")
+            val result = withContext(Dispatchers.IO) {
+                runCatching { DownloadWriter.write(getApplication(), name, mime, body) }
+            }
+            withContext(Dispatchers.IO) {
+                result.fold(
+                    onSuccess = { (uri, size) -> library.finishDownload(id, DownloadItem.DONE, size, uri.toString()) },
+                    onFailure = { library.finishDownload(id, DownloadItem.FAILED, 0, null) },
+                )
+            }
+            refreshDownloads()
+            toast(if (result.isSuccess) "Download concluído: $name" else "O download de $name falhou")
+        }
+    }
+
+    // ---- Senhas salvas ----
+
+    fun refreshLogins() {
+        viewModelScope.launch {
+            val list = withContext(Dispatchers.IO) { logins.all() }
+            savedLogins.clear()
+            savedLogins.addAll(list)
+        }
+    }
+
+    fun deleteLogin(entry: LoginEntry) {
+        savedLogins.remove(entry)
+        viewModelScope.launch(Dispatchers.IO) { logins.delete(entry.guid) }
+    }
+
+    // ---- Pedidos da página ----
+
+    fun answer(pending: PendingPrompt, response: PromptResponse) {
+        if (!prompts.remove(pending)) return
+        pending.result.complete(response)
+    }
+
+    private fun enqueue(prompt: BasePrompt, make: (GeckoResult<PromptResponse>) -> PendingPrompt): GeckoResult<PromptResponse> {
+        val result = GeckoResult<PromptResponse>()
+        val pending = make(result)
+        // Se a página fechar o pedido sozinha (navegou, fechou a aba), o diálogo some.
+        prompt.setDelegate(object : PromptInstanceDelegate {
+            override fun onPromptDismiss(prompt: BasePrompt) {
+                prompts.remove(pending)
+            }
+        })
+        prompts.add(pending)
+        return result
     }
 
     // ---- Sessões ----
@@ -144,6 +433,17 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
                 tab.canGoForward = canGoForward
             }
 
+            // Links para apps (mailto:, tel:, intent:, whatsapp:…) abrem o app certo.
+            override fun onLoadRequest(
+                session: GeckoSession,
+                request: GeckoSession.NavigationDelegate.LoadRequest,
+            ): GeckoResult<AllowOrDeny>? {
+                val scheme = request.uri.substringBefore(':').lowercase()
+                if (scheme in WEB_SCHEMES) return null
+                openExternal(tab, request.uri)
+                return GeckoResult.fromValue(AllowOrDeny.DENY)
+            }
+
             // Links com target="_blank" e window.open: abrem numa aba nova, do mesmo tipo.
             // O Gecko pede uma sessão ainda fechada e a abre ele mesmo.
             override fun onNewSession(session: GeckoSession, uri: String): GeckoResult<GeckoSession> {
@@ -151,6 +451,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
                 val index = tabs.indexOf(tab)
                 tabs.add(if (index >= 0) index + 1 else tabs.size, child)
                 currentId = child.id
+                scheduleSave()
                 return GeckoResult.fromValue(child.session)
             }
         }
@@ -159,10 +460,12 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
             override fun onPageStart(session: GeckoSession, url: String) {
                 tab.loading = true
                 tab.progress = 5
+                tab.scrollY = 0
             }
 
             override fun onPageStop(session: GeckoSession, success: Boolean) {
                 tab.loading = false
+                tab.refreshing = false
                 tab.progress = 100
             }
 
@@ -173,21 +476,155 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
             override fun onSecurityChange(session: GeckoSession, securityInfo: SecurityInformation) {
                 tab.isSecure = securityInfo.isSecure
             }
+
+            override fun onSessionStateChange(session: GeckoSession, sessionState: GeckoSession.SessionState) {
+                tab.sessionState = sessionState.toString()
+                if (!tab.isPrivate) scheduleSave()
+            }
         }
 
         session.contentDelegate = object : GeckoSession.ContentDelegate {
             override fun onTitleChange(session: GeckoSession, title: String?) {
                 tab.title = title.orEmpty()
+                val url = tab.url
+                if (!tab.isPrivate && !tab.isHome && url != null && !title.isNullOrBlank()) {
+                    viewModelScope.launch(Dispatchers.IO) { library.setTitle(url, title) }
+                }
             }
 
             override fun onCloseRequest(session: GeckoSession) {
                 close(tab)
             }
+
+            // Respostas que a página não mostra (arquivos para baixar).
+            override fun onExternalResponse(session: GeckoSession, response: WebResponse) {
+                startDownload(response)
+            }
+        }
+
+        session.scrollDelegate = object : GeckoSession.ScrollDelegate {
+            override fun onScrollChanged(session: GeckoSession, scrollX: Int, scrollY: Int) {
+                tab.scrollY = scrollY
+            }
+        }
+
+        session.historyDelegate = object : GeckoSession.HistoryDelegate {
+            override fun onVisited(
+                session: GeckoSession,
+                url: String,
+                lastVisitedURL: String?,
+                flags: Int,
+            ): GeckoResult<Boolean>? {
+                val skip = GeckoSession.HistoryDelegate.VISIT_REDIRECT_SOURCE or
+                    GeckoSession.HistoryDelegate.VISIT_REDIRECT_SOURCE_PERMANENT or
+                    GeckoSession.HistoryDelegate.VISIT_UNRECOVERABLE_ERROR
+                val topLevel = flags and GeckoSession.HistoryDelegate.VISIT_TOP_LEVEL != 0
+                val isWeb = url.startsWith("http://") || url.startsWith("https://")
+                if (tab.isPrivate || !topLevel || flags and skip != 0 || !isWeb) {
+                    return GeckoResult.fromValue(false)
+                }
+                viewModelScope.launch(Dispatchers.IO) { library.recordVisit(url) }
+                return GeckoResult.fromValue(true)
+            }
+
+            override fun getVisited(session: GeckoSession, urls: Array<String>): GeckoResult<BooleanArray>? {
+                if (tab.isPrivate) return null
+                val result = GeckoResult<BooleanArray>()
+                viewModelScope.launch {
+                    result.complete(withContext(Dispatchers.IO) { library.visited(urls) })
+                }
+                return result
+            }
+        }
+
+        session.promptDelegate = object : PromptDelegate {
+            override fun onAlertPrompt(session: GeckoSession, prompt: AlertPrompt) =
+                enqueue(prompt) { PendingPrompt.Alert(prompt, it) }
+
+            override fun onButtonPrompt(session: GeckoSession, prompt: ButtonPrompt) =
+                enqueue(prompt) { PendingPrompt.Button(prompt, it) }
+
+            override fun onTextPrompt(session: GeckoSession, prompt: TextPrompt) =
+                enqueue(prompt) { PendingPrompt.Text(prompt, it) }
+
+            override fun onAuthPrompt(session: GeckoSession, prompt: AuthPrompt) =
+                enqueue(prompt) { PendingPrompt.Auth(prompt, it) }
+
+            override fun onChoicePrompt(session: GeckoSession, prompt: ChoicePrompt) =
+                enqueue(prompt) { PendingPrompt.Choice(prompt, it) }
+
+            override fun onColorPrompt(session: GeckoSession, prompt: ColorPrompt) =
+                enqueue(prompt) { PendingPrompt.Color(prompt, it) }
+
+            override fun onDateTimePrompt(session: GeckoSession, prompt: DateTimePrompt) =
+                enqueue(prompt) { PendingPrompt.DateTime(prompt, it) }
+
+            override fun onFilePrompt(session: GeckoSession, prompt: FilePrompt) =
+                enqueue(prompt) { PendingPrompt.File(prompt, it) }
+
+            override fun onRepostConfirmPrompt(session: GeckoSession, prompt: RepostConfirmPrompt) =
+                enqueue(prompt) { PendingPrompt.Repost(prompt, it) }
+
+            override fun onBeforeUnloadPrompt(session: GeckoSession, prompt: BeforeUnloadPrompt) =
+                enqueue(prompt) { PendingPrompt.BeforeUnload(prompt, it) }
+
+            // Janelas abertas sem toque da pessoa: bloqueadas, como no Firefox.
+            override fun onPopupPrompt(session: GeckoSession, prompt: PopupPrompt): GeckoResult<PromptResponse> =
+                GeckoResult.fromValue(prompt.confirm(AllowOrDeny.DENY))
+
+            override fun onLoginSave(
+                session: GeckoSession,
+                request: AutocompleteRequest<Autocomplete.LoginSaveOption>,
+            ) = enqueue(request) { PendingPrompt.LoginSave(request, it) }
+
+            override fun onLoginSelect(
+                session: GeckoSession,
+                request: AutocompleteRequest<Autocomplete.LoginSelectOption>,
+            ) = enqueue(request) { PendingPrompt.LoginSelect(request, it) }
         }
     }
 
+    private fun openExternal(tab: Tab, uri: String) {
+        val context = getApplication<Application>()
+        try {
+            val intent = if (uri.startsWith("intent:", ignoreCase = true)) {
+                Intent.parseUri(uri, Intent.URI_INTENT_SCHEME).apply {
+                    addCategory(Intent.CATEGORY_BROWSABLE)
+                    component = null
+                    selector = null
+                }
+            } else {
+                Intent(Intent.ACTION_VIEW, Uri.parse(uri))
+            }
+            try {
+                context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (e: ActivityNotFoundException) {
+                val fallback = intent.getStringExtra("browser_fallback_url")
+                if (fallback != null && (fallback.startsWith("https://") || fallback.startsWith("http://"))) {
+                    tab.session.loadUri(fallback)
+                } else {
+                    toast("Nenhum app abre este link")
+                }
+            }
+        } catch (e: Exception) {
+            toast("Não foi possível abrir este link")
+        }
+    }
+
+    private fun toast(message: String) {
+        Toast.makeText(getApplication(), message, Toast.LENGTH_SHORT).show()
+    }
+
     override fun onCleared() {
-        tabs.forEach { it.session.close() }
+        prompts.toList().forEach { it.result.complete(null) }
+        tabs.forEach { if (it.session.isOpen) it.session.close() }
         tabs.clear()
+    }
+
+    private companion object {
+        val WEB_SCHEMES = setOf(
+            "http", "https", "about", "data", "blob", "file", "resource", "javascript",
+            "moz-extension", "view-source", "chrome",
+        )
     }
 }

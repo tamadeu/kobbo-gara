@@ -1,11 +1,17 @@
 package br.com.kobbo.gara
 
 import android.app.Application
+import br.com.kobbo.gara.data.LibraryRepository
+import br.com.kobbo.gara.data.LoginStore
 import org.mozilla.geckoview.ContentBlocking
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoRuntimeSettings
 
 class GaraApp : Application() {
+
+    val library by lazy { LibraryRepository(this) }
+
+    val logins by lazy { LoginStore(this) }
 
     /**
      * Só pode existir um GeckoRuntime por processo. Ele é criado na primeira vez que
@@ -21,9 +27,12 @@ class GaraApp : Application() {
 
         val settings = GeckoRuntimeSettings.Builder()
             .contentBlocking(blocking)
+            .loginAutofillEnabled(true)
             .consoleOutput(BuildConfig.DEBUG)
             .build()
 
-        GeckoRuntime.create(this, settings)
+        GeckoRuntime.create(this, settings).also { runtime ->
+            runtime.autocompleteStorageDelegate = logins
+        }
     }
 }

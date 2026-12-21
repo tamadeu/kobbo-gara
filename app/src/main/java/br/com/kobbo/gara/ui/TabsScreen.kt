@@ -131,7 +131,7 @@ fun TabsScreen(vm: BrowserViewModel) {
             FloatingActionButton(
                 onClick = {
                     vm.newTab(isPrivate = showPrivate)
-                    vm.showTabs = false
+                    vm.panel = null
                 },
                 shape = CircleShape,
                 containerColor = colors.primary,
@@ -139,7 +139,7 @@ fun TabsScreen(vm: BrowserViewModel) {
             ) {
                 Icon(painterResource(R.drawable.ic_plus), contentDescription = "Nova aba")
             }
-            TextButton(onClick = { vm.showTabs = false }) {
+            TextButton(onClick = { vm.panel = null }) {
                 Text("Pronto", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             }
         }

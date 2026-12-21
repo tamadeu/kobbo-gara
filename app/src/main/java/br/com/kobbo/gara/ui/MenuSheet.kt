@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import br.com.kobbo.gara.R
 import br.com.kobbo.gara.browser.BrowserViewModel
+import br.com.kobbo.gara.browser.Panel
 import br.com.kobbo.gara.browser.Tab
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -44,8 +47,10 @@ fun MenuSheet(vm: BrowserViewModel, tab: Tab, onDismiss: () -> Unit) {
 
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = colors.surface) {
         Column(
-            Modifier.padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                 QuickAction(R.drawable.ic_forward, "Avançar", enabled = tab.canGoForward) {
@@ -53,6 +58,14 @@ fun MenuSheet(vm: BrowserViewModel, tab: Tab, onDismiss: () -> Unit) {
                 }
                 QuickAction(R.drawable.ic_reload, "Recarregar", enabled = !tab.isHome) {
                     vm.reloadOrStop(); onDismiss()
+                }
+                val saved = vm.isBookmarked(tab.url)
+                QuickAction(
+                    if (saved) R.drawable.ic_star_filled else R.drawable.ic_star,
+                    if (saved) "Favorito" else "Favoritar",
+                    enabled = !tab.isHome,
+                ) {
+                    vm.toggleBookmark(tab)
                 }
                 QuickAction(R.drawable.ic_share, "Compartilhar", enabled = !tab.isHome) {
                     val send = Intent(Intent.ACTION_SEND)
@@ -76,6 +89,26 @@ fun MenuSheet(vm: BrowserViewModel, tab: Tab, onDismiss: () -> Unit) {
                 MenuRow(R.drawable.ic_plus, "Nova aba", onClick = {
                     vm.newTab(isPrivate = false); onDismiss()
                 })
+            }
+
+            Column(
+                Modifier
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(colors.background)
+                    .padding(vertical = 4.dp)
+            ) {
+                MenuRow(R.drawable.ic_bookmark, "Favoritos", onClick = { vm.openPanel(Panel.BOOKMARKS) })
+                MenuRow(R.drawable.ic_history, "Histórico", onClick = { vm.openPanel(Panel.HISTORY) })
+                MenuRow(R.drawable.ic_download, "Downloads", onClick = { vm.openPanel(Panel.DOWNLOADS) })
+                MenuRow(R.drawable.ic_key, "Senhas salvas", onClick = { vm.openPanel(Panel.LOGINS) })
+            }
+
+            Column(
+                Modifier
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(colors.background)
+                    .padding(vertical = 4.dp)
+            ) {
                 Row(
                     Modifier
                         .fillMaxWidth()

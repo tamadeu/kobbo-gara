@@ -19,6 +19,14 @@ class Tab(val session: GeckoSession, val isPrivate: Boolean) {
     var canGoForward by mutableStateOf(false)
     var isSecure by mutableStateOf(false)
     var desktopMode by mutableStateOf(false)
+    var scrollY by mutableIntStateOf(0)
+    var refreshing by mutableStateOf(false)
+
+    /** Estado serializado da sessão (histórico de navegação), para restaurar a aba. */
+    var sessionState: String? = null
+
+    /** Aba restaurada que ainda não foi aberta: abre e restaura quando for escolhida. */
+    var needsRestore = false
 
     /** Aba sem página carregada: mostra a tela de nova aba. */
     val isHome: Boolean

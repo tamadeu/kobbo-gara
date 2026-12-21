@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import br.com.kobbo.gara.R
 import br.com.kobbo.gara.browser.BrowserViewModel
+import br.com.kobbo.gara.browser.Panel
 
 @Composable
 fun BottomBar(vm: BrowserViewModel) {
@@ -167,7 +168,7 @@ fun BottomBar(vm: BrowserViewModel) {
                 ) { vm.goHome() }
                 val count = vm.tabs.count { it.isPrivate == (tab?.isPrivate ?: false) }
                 IconButton(
-                    onClick = { vm.showTabs = true },
+                    onClick = { vm.openPanel(Panel.TABS) },
                     modifier = Modifier
                         .size(48.dp)
                         .semantics { contentDescription = "Abas abertas: $count" },

@@ -3,24 +3,30 @@
 Navegador para Android da Kobbo, feito em Kotlin com Jetpack Compose sobre o
 [GeckoView](https://mozilla.github.io/geckoview/), o motor do Firefox.
 
-## O que já funciona (0.1)
+## O que já funciona (0.2)
 
 - Navegação com a barra de endereço embaixo: digite um endereço ou uma busca no Kobbo Search.
 - Voltar, avançar, recarregar e parar, com barra de progresso e cadeado de conexão segura.
-- Abas normais e privadas, com gerenciador em grade.
-- Links com `target="_blank"` abrem numa aba nova.
-- Tela de nova aba com atalhos e as abas recentes.
-- Menu com compartilhar, nova aba, nova aba privada e versão para computador.
+- Puxar a página para baixo, no topo, para atualizar.
+- Abas normais e privadas, com gerenciador em grade. As abas normais voltam quando o app reabre,
+  com o histórico de navegação de cada uma.
+- Links com `target="_blank"` abrem numa aba nova; links para apps (`mailto:`, `tel:`, `intent:`) abrem o app.
+- Diálogos das páginas: alertas, confirmações, campos de texto, listas `<select>` (simples, múltiplas e
+  com grupos), seletores de data, hora e cor, envio de arquivos e login HTTP.
+- Senhas salvas: o Gara pergunta se quer salvar e preenche depois. Ficam criptografadas com uma chave
+  do Android Keystore, só no aparelho.
+- Downloads na pasta Downloads do aparelho, com lista para abrir os arquivos.
+- Histórico com busca (abas privadas não entram) e favoritos, que viram os atalhos da tela de nova aba.
 - Proteção contra rastreadores no modo estrito e isolamento de cookies de terceiros.
 - Pode ser escolhido como navegador padrão do Android.
 - Tema claro e escuro com as cores do design system Kobbo e ícone adaptativo (com versão temática).
 
 ## Próximos passos
 
-- `PromptDelegate`: alertas, `<select>`, envio de arquivos e logins (sem isso alguns sites ficam incompletos).
-- Downloads, permissões (câmera, microfone, localização) e tela cheia de vídeo.
-- Histórico, favoritos e restaurar abas ao reabrir o app.
-- Miniaturas reais das abas e barra que se esconde ao rolar a página.
+- Permissões dos sites: câmera, microfone, localização e notificações.
+- Tela cheia de vídeo e barra que se esconde ao rolar a página.
+- Progresso dos downloads em notificação.
+- Miniaturas reais das abas.
 - Fontes Inter e Space Grotesk.
 
 ## Como compilar
