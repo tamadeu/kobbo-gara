@@ -5,7 +5,7 @@ Navegador para Android da Kobbo, feito em Kotlin com Jetpack Compose sobre o
 
 ## O que já funciona (0.1)
 
-- Navegação com a barra de endereço embaixo: digite um endereço ou uma busca.
+- Navegação com a barra de endereço embaixo: digite um endereço ou uma busca no Kobbo Search.
 - Voltar, avançar, recarregar e parar, com barra de progresso e cadeado de conexão segura.
 - Abas normais e privadas, com gerenciador em grade.
 - Links com `target="_blank"` abrem numa aba nova.
@@ -21,7 +21,6 @@ Navegador para Android da Kobbo, feito em Kotlin com Jetpack Compose sobre o
 - Downloads, permissões (câmera, microfone, localização) e tela cheia de vídeo.
 - Histórico, favoritos e restaurar abas ao reabrir o app.
 - Miniaturas reais das abas e barra que se esconde ao rolar a página.
-- Kobbo Search como busca padrão.
 - Fontes Inter e Space Grotesk.
 
 ## Como compilar
