@@ -1,0 +1,43 @@
+# Gara
+
+Navegador para Android da Kobbo, feito em Kotlin com Jetpack Compose sobre o
+[GeckoView](https://mozilla.github.io/geckoview/), o motor do Firefox.
+
+## O que já funciona (0.1)
+
+- Navegação com a barra de endereço embaixo: digite um endereço ou uma busca.
+- Voltar, avançar, recarregar e parar, com barra de progresso e cadeado de conexão segura.
+- Abas normais e privadas, com gerenciador em grade.
+- Links com `target="_blank"` abrem numa aba nova.
+- Tela de nova aba com atalhos e as abas recentes.
+- Menu com compartilhar, nova aba, nova aba privada e versão para computador.
+- Proteção contra rastreadores no modo estrito e isolamento de cookies de terceiros.
+- Pode ser escolhido como navegador padrão do Android.
+- Tema claro e escuro com as cores do design system Kobbo e ícone adaptativo (com versão temática).
+
+## Próximos passos
+
+- `PromptDelegate`: alertas, `<select>`, envio de arquivos e logins (sem isso alguns sites ficam incompletos).
+- Downloads, permissões (câmera, microfone, localização) e tela cheia de vídeo.
+- Histórico, favoritos e restaurar abas ao reabrir o app.
+- Miniaturas reais das abas e barra que se esconde ao rolar a página.
+- Kobbo Search como busca padrão.
+- Fontes Inter e Space Grotesk.
+
+## Como compilar
+
+Precisa do JDK 17 ou mais novo e do Android SDK (compileSdk 37).
+
+```bash
+./gradlew assembleDebug
+```
+
+O APK fica em `app/build/outputs/apk/debug/`. O GitHub Actions gera o mesmo APK a cada push
+na `main` e o deixa nos artefatos da execução.
+
+A busca padrão fica em `gradle.properties` (`gara.searchUrl`), com `%s` no lugar do texto.
+
+## Licenças
+
+O GeckoView é distribuído pela Mozilla sob a [MPL 2.0](https://www.mozilla.org/MPL/2.0/).
+O Gara usa a biblioteca sem modificá-la. "Firefox" e os logos da Mozilla não são usados no app.

@@ -1,0 +1,29 @@
+package br.com.kobbo.gara
+
+import android.app.Application
+import org.mozilla.geckoview.ContentBlocking
+import org.mozilla.geckoview.GeckoRuntime
+import org.mozilla.geckoview.GeckoRuntimeSettings
+
+class GaraApp : Application() {
+
+    /**
+     * Só pode existir um GeckoRuntime por processo. Ele é criado na primeira vez que
+     * alguém pede, sempre no processo principal (os processos filhos do Gecko não passam por aqui).
+     */
+    val runtime: GeckoRuntime by lazy {
+        val blocking = ContentBlocking.Settings.Builder()
+            .antiTracking(ContentBlocking.AntiTracking.STRICT)
+            .enhancedTrackingProtectionLevel(ContentBlocking.EtpLevel.STRICT)
+            .cookieBehavior(ContentBlocking.CookieBehavior.ACCEPT_FIRST_PARTY_AND_ISOLATE_OTHERS)
+            .safeBrowsing(ContentBlocking.SafeBrowsing.DEFAULT)
+            .build()
+
+        val settings = GeckoRuntimeSettings.Builder()
+            .contentBlocking(blocking)
+            .consoleOutput(BuildConfig.DEBUG)
+            .build()
+
+        GeckoRuntime.create(this, settings)
+    }
+}
