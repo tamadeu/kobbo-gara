@@ -1,6 +1,23 @@
 package br.com.kobbo.gara.ui
 
 import androidx.compose.foundation.Image
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.onSizeChanged
+import kotlinx.coroutines.launch
+import kotlin.math.abs
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -59,6 +76,21 @@ fun TabsScreen(vm: BrowserViewModel) {
     val list = vm.tabs.filter { it.isPrivate == showPrivate }
     val normalCount = vm.tabs.count { !it.isPrivate }
     val privateCount = vm.tabs.count { it.isPrivate }
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+
+    fun closeWithUndo(tab: Tab) {
+        vm.close(tab)
+        scope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            val result = snackbar.showSnackbar(
+                message = "Aba fechada",
+                actionLabel = "Desfazer",
+                duration = SnackbarDuration.Short,
+            )
+            if (result == SnackbarResult.ActionPerformed) vm.undoClose()
+        }
+    }
 
     Column(
         Modifier
@@ -109,15 +141,27 @@ fun TabsScreen(vm: BrowserViewModel) {
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     items(list, key = { it.id }) { tab ->
-                        TabCard(
-                            tab = tab,
-                            selected = tab.id == vm.currentId,
-                            onOpen = { vm.select(tab) },
-                            onClose = { vm.close(tab) },
-                        )
+                        SwipeToClose(
+                            onClose = { closeWithUndo(tab) },
+                            modifier = Modifier.animateItem(),
+                        ) {
+                            TabCard(
+                                tab = tab,
+                                selected = tab.id == vm.currentId,
+                                onOpen = { vm.select(tab) },
+                                onClose = { closeWithUndo(tab) },
+                            )
+                        }
                     }
                 }
             }
+
+            SnackbarHost(
+                snackbar,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 16.dp),
+            )
         }
 
         HorizontalDivider(color = colors.outlineVariant)
@@ -237,5 +281,56 @@ private fun TabCard(tab: Tab, selected: Boolean, onOpen: () -> Unit, onClose: ()
                 }
             }
         }
+    }
+}
+
+/**
+ * Arrastar o cartão para qualquer lado fecha a aba. Passando de 40% da largura,
+ * ou num puxão rápido, o cartão sai da tela; antes disso, volta ao lugar.
+ */
+@Composable
+private fun SwipeToClose(onClose: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val offset = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    val close by rememberUpdatedState(onClose)
+    var width by remember { mutableIntStateOf(1) }
+
+    Box(
+        modifier
+            .onSizeChanged { width = it.width.coerceAtLeast(1) }
+            .graphicsLayer {
+                translationX = offset.value
+                alpha = 1f - (abs(offset.value) / width).coerceIn(0f, 1f) * 0.8f
+            }
+            .pointerInput(Unit) {
+                val tracker = VelocityTracker()
+                detectHorizontalDragGestures(
+                    onDragStart = { tracker.resetTracking() },
+                    onDragCancel = { scope.launch { offset.animateTo(0f) } },
+                    onDragEnd = {
+                        val velocity = tracker.calculateVelocity().x
+                        val value = offset.value
+                        val fling = 1500f
+                        val out = abs(value) > width * 0.4f ||
+                            (value > 0 && velocity > fling) || (value < 0 && velocity < -fling)
+                        scope.launch {
+                            if (out) {
+                                val direction = if (value >= 0) 1f else -1f
+                                offset.animateTo(direction * width * 1.2f, tween(150))
+                                close()
+                            } else {
+                                offset.animateTo(0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy))
+                            }
+                        }
+                    },
+                    onHorizontalDrag = { change, dragAmount ->
+                        tracker.addPosition(change.uptimeMillis, change.position)
+                        change.consume()
+                        scope.launch { offset.snapTo(offset.value + dragAmount) }
+                    },
+                )
+            }
+    ) {
+        content()
     }
 }

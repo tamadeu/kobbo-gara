@@ -13,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -129,9 +130,44 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         panel = null
     }
 
+    /** A última aba fechada, para desfazer. */
+    private var lastClosed: ClosedTab? = null
+
+    private class ClosedTab(
+        val index: Int,
+        val url: String?,
+        val title: String,
+        val state: String?,
+        val isPrivate: Boolean,
+        val thumbnail: ImageBitmap?,
+    )
+
+    /** Reabre a última aba fechada, no mesmo lugar e com o histórico dela. */
+    fun undoClose() {
+        val closed = lastClosed ?: return
+        lastClosed = null
+        val tab = createTab(closed.isPrivate, open = false).apply {
+            url = closed.url
+            title = closed.title
+            sessionState = closed.state
+            thumbnail = closed.thumbnail
+            needsRestore = true
+        }
+        tabs.add(closed.index.coerceIn(0, tabs.size), tab)
+        scheduleSave()
+    }
+
     fun close(tab: Tab) {
         val index = tabs.indexOf(tab)
         if (index < 0) return
+        lastClosed = ClosedTab(
+            index = index,
+            url = if (tab.isHome) null else tab.url,
+            title = tab.title,
+            state = tab.sessionState,
+            isPrivate = tab.isPrivate,
+            thumbnail = tab.thumbnail,
+        )
         tabs.removeAt(index)
         if (currentId == tab.id) {
             val next = tabs.lastOrNull { it.isPrivate == tab.isPrivate } ?: tabs.lastOrNull()
