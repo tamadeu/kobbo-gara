@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -32,6 +33,7 @@ import androidx.compose.ui.unit.sp
 import br.com.kobbo.gara.R
 import br.com.kobbo.gara.ui.theme.GaraFonts
 import br.com.kobbo.gara.browser.BrowserViewModel
+import br.com.kobbo.gara.browser.Panel
 import br.com.kobbo.gara.browser.Tab
 import br.com.kobbo.gara.browser.UrlInput
 
@@ -75,6 +77,18 @@ fun NewTabPage(vm: BrowserViewModel, modifier: Modifier = Modifier) {
             Spacer(Modifier.size(8.dp))
             Text("da Kobbo", fontSize = 13.sp, color = colors.onSurfaceVariant)
             Spacer(Modifier.weight(1f))
+            vm.account.profile?.let { profile ->
+                AccountAvatar(
+                    profile.initial,
+                    size = 36,
+                    modifier = Modifier
+                        .padding(end = 8.dp)
+                        .clip(CircleShape)
+                        .clickable(onClickLabel = "Conta Kobbo de ${profile.displayName}") {
+                            vm.openPanel(Panel.SETTINGS)
+                        },
+                )
+            }
             Row(
                 Modifier
                     .clip(RoundedCornerShape(50))

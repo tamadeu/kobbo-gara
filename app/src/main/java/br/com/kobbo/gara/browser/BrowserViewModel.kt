@@ -81,6 +81,10 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     private val library = garaApp.library
     private val logins = garaApp.logins
     private val downloadNotifier = garaApp.downloadNotifier
+    val account = garaApp.account
+
+    /** Aba em que a pessoa está entrando na Conta Kobbo. */
+    private var loginTabId: Long? = null
     val extension = garaApp.extension
     private val tabsStore = TabsStore(app)
 
@@ -565,6 +569,55 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) { logins.delete(entry.guid) }
     }
 
+    // ---- Conta Kobbo ----
+
+    /** Abre o login da Conta Kobbo numa aba do Gara. */
+    fun signIn() {
+        viewModelScope.launch {
+            val url = runCatching { account.beginLogin() }.getOrElse {
+                toast("Não foi possível falar com a Conta Kobbo. Confira a internet.")
+                return@launch
+            }
+            panel = null
+            showMenu = false
+            loginTabId = newTab(url = url).id
+        }
+    }
+
+    /**
+     * Desconecta o Gara da Conta Kobbo. Com [everywhere], também encerra a sessão da conta
+     * no navegador, saindo dos sites Kobbo abertos no Gara.
+     */
+    fun signOut(everywhere: Boolean) {
+        viewModelScope.launch {
+            val logoutUrl = account.signOut()
+            if (everywhere && logoutUrl != null) {
+                panel = null
+                newTab(url = logoutUrl)
+            } else {
+                toast("Você saiu da Conta Kobbo no Gara")
+            }
+        }
+    }
+
+    // O retorno do login (ou da saída) chega como navegação para o esquema do Gara.
+    private fun handleAccountRedirect(tab: Tab, uri: String) {
+        if (account.isLogoutRedirect(uri)) {
+            close(tab)
+            toast("Você saiu da Conta Kobbo")
+            return
+        }
+        viewModelScope.launch {
+            val result = account.completeLogin(uri)
+            if (loginTabId == tab.id || tab.isHome || tab.url?.startsWith(BuildConfig.KOBBO_ISSUER) == true) close(tab)
+            loginTabId = null
+            result.fold(
+                onSuccess = { toast("Olá, ${it.displayName.substringBefore(' ')}! Você entrou com a Conta Kobbo.") },
+                onFailure = { toast(it.message ?: "Não foi possível entrar com a Conta Kobbo") },
+            )
+        }
+    }
+
     // ---- Configurações ----
 
     val settings = garaApp.settings
@@ -817,6 +870,10 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
                 session: GeckoSession,
                 request: GeckoSession.NavigationDelegate.LoadRequest,
             ): GeckoResult<AllowOrDeny>? {
+                if (account.isRedirect(request.uri)) {
+                    handleAccountRedirect(tab, request.uri)
+                    return GeckoResult.fromValue(AllowOrDeny.DENY)
+                }
                 val scheme = request.uri.substringBefore(':').lowercase()
                 if (scheme in WEB_SCHEMES) return null
                 openExternal(tab, request.uri)

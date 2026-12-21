@@ -3,8 +3,11 @@
 Navegador para Android da Kobbo, feito em Kotlin com Jetpack Compose sobre o
 [GeckoView](https://mozilla.github.io/geckoview/), o motor do Firefox.
 
-## O que já funciona (0.6)
+## O que já funciona (0.7)
 
+- Conta Kobbo: entrar com OpenID Connect (PKCE) no accounts.kobbo.com.br. O login acontece numa aba do
+  Gara, então os sites Kobbo abertos nele já entram com a conta. Tokens guardados criptografados com o
+  Android Keystore; ID token conferido pelo JWKS.
 - Navegação com a barra de endereço embaixo: digite um endereço ou uma busca no Kobbo Search.
 - Voltar, avançar, recarregar e parar, com barra de progresso e cadeado de conexão segura.
 - Puxar a página para baixo, no topo, para atualizar. A barra se esconde ao rolar para baixo e volta ao rolar para cima.
@@ -55,6 +58,18 @@ O APK fica em `app/build/outputs/apk/debug/`. O GitHub Actions gera o mesmo APK 
 na `main` e o deixa nos artefatos da execução.
 
 A busca padrão fica em `gradle.properties` (`gara.searchUrl`), com `%s` no lugar do texto.
+
+## Conta Kobbo
+
+O Gara é um app público no `kobbo-auth`. Registre uma vez, no container do Accounts:
+
+```bash
+kobbo-auth client create --id kobbo-gara --name "Gara" --public \
+  --redirect-uri br.com.kobbo.gara:/oauth2redirect \
+  --post-logout-uri br.com.kobbo.gara:/logout
+```
+
+O emissor e o ID ficam em `gradle.properties` (`gara.kobboIssuer`, `gara.kobboClientId`).
 
 ## Lançamentos
 

@@ -6,6 +6,8 @@ plugins {
 }
 
 val searchUrl: String = providers.gradleProperty("gara.searchUrl").get()
+val kobboIssuer: String = providers.gradleProperty("gara.kobboIssuer").get()
+val kobboClientId: String = providers.gradleProperty("gara.kobboClientId").get()
 
 // Versão: a tag do lançamento define o nome (v0.6.0 → 0.6.0) e o número da execução, o código.
 val garaVersionName: String = providers.gradleProperty("gara.versionName").getOrElse("0.6.0")
@@ -34,6 +36,8 @@ android {
         versionName = garaVersionName
 
         buildConfigField("String", "SEARCH_URL", "\"$searchUrl\"")
+        buildConfigField("String", "KOBBO_ISSUER", "\"$kobboIssuer\"")
+        buildConfigField("String", "KOBBO_CLIENT_ID", "\"$kobboClientId\"")
     }
 
     signingConfigs {
@@ -112,4 +116,5 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.tooling)
 
     testImplementation(libs.junit)
+    testImplementation(libs.json)
 }

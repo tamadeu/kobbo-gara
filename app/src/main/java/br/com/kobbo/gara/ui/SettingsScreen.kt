@@ -10,6 +10,13 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -64,7 +71,12 @@ fun SettingsScreen(vm: BrowserViewModel) {
     val settings = vm.settings
     var confirmClear by remember { mutableStateOf(false) }
 
+    var confirmSignOut by remember { mutableStateOf(false) }
+
     LibraryScaffold(title = "Configurações", onClose = { vm.panel = null }, empty = null) {
+        item { SectionHeader("CONTA KOBBO") }
+        item { AccountCard(vm, onSignOut = { confirmSignOut = true }) }
+
         item { SectionHeader("BUSCA") }
         items(SearchEngine.entries) { engine ->
             ChoiceRow(engine.label, null, settings.searchEngine == engine) { settings.updateSearchEngine(engine) }
@@ -168,6 +180,92 @@ fun SettingsScreen(vm: BrowserViewModel) {
     }
 
     if (confirmClear) ClearDataDialog(vm) { confirmClear = false }
+    if (confirmSignOut) SignOutDialog(vm) { confirmSignOut = false }
+}
+
+@Composable
+private fun AccountCard(vm: BrowserViewModel, onSignOut: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val profile = vm.account.profile
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(colors.surface)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (profile == null) {
+            Text(
+                "Entre com a Conta Kobbo para usar a mesma conta no Gara e nos produtos Kobbo, " +
+                    "como o Kobbo Search. Os sites Kobbo abertos no Gara já entram com ela.",
+                fontSize = 14.sp,
+                color = colors.onSurfaceVariant,
+            )
+            Button(onClick = { vm.signIn() }, modifier = Modifier.fillMaxWidth()) {
+                Text("Entrar com a Conta Kobbo")
+            }
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AccountAvatar(profile.initial, size = 48)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(profile.displayName, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = colors.onSurface)
+                    profile.email?.let { Text(it, fontSize = 13.sp, color = colors.onSurfaceVariant) }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { vm.openUrl(vm.account.accountUrl) }, modifier = Modifier.weight(1f)) {
+                    Text("Gerenciar conta")
+                }
+                OutlinedButton(onClick = onSignOut, modifier = Modifier.weight(1f)) {
+                    Text("Sair")
+                }
+            }
+        }
+    }
+}
+
+/** Círculo com a inicial do nome, no azul da Kobbo. */
+@Composable
+fun AccountAvatar(initial: String, size: Int, modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .size(size.dp)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.primary),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            initial,
+            fontSize = (size * 0.42f).sp,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onPrimary,
+        )
+    }
+}
+
+@Composable
+private fun SignOutDialog(vm: BrowserViewModel, onDone: () -> Unit) {
+    var everywhere by remember { mutableStateOf(true) }
+    AlertDialog(
+        onDismissRequest = onDone,
+        title = { Text("Sair da Conta Kobbo?") },
+        text = {
+            Column {
+                Text("O Gara deixa de usar a sua conta. Favoritos, histórico e senhas continuam no aparelho.")
+                Spacer(Modifier.height(8.dp))
+                CheckRow("Sair também dos sites Kobbo abertos no Gara", everywhere) { everywhere = it }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                vm.signOut(everywhere)
+                onDone()
+            }) { Text("Sair") }
+        },
+        dismissButton = { TextButton(onClick = onDone) { Text("Cancelar") } },
+    )
 }
 
 @Composable
