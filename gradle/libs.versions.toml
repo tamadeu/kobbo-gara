@@ -1,8 +1,8 @@
 [versions]
 agp = "9.5.3"
 kotlin = "2.3.21"
-# Versão dinâmica dentro do canal estável 162. Fixe a versão exata depois do primeiro build.
-geckoview = "162.+"
+# Canal estável. Para atualizar, veja as versões em https://maven.mozilla.org/maven2/org/mozilla/geckoview/geckoview/
+geckoview = "162.0.20261214154921"
 coreKtx = "1.17.0"
 activityCompose = "1.11.0"
 composeBom = "2026.08.00"

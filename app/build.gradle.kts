@@ -7,7 +7,12 @@ val searchUrl: String = providers.gradleProperty("gara.searchUrl").get()
 
 android {
     namespace = "br.com.kobbo.gara"
-    compileSdk = 37
+    // O GeckoView 162 exige compilar com a API 37.2.
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
 
     defaultConfig {
         applicationId = "br.com.kobbo.gara"
