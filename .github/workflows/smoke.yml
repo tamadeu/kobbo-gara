@@ -60,6 +60,7 @@ jobs:
         run: |
           echo "== Processo =="; cat pid.txt || true
           echo "== Crashes =="; cat crash.txt || true
+          echo "== Extensão =="; grep -iE "extens|gara@kobbo|WebExtension|addons" logcat.txt | grep -iE "error|fail|não foi|exception|warn" | head -n 40 || true
           echo "== Erros do app =="; grep -E "AndroidRuntime|FATAL|br.com.kobbo.gara|GeckoRuntime|Gecko" logcat.txt | grep -iE "fatal|exception|error|caused by|at br\.|at org\.mozilla" | head -n 120 || true
           if [ -s crash.txt ]; then exit 1; fi
 
