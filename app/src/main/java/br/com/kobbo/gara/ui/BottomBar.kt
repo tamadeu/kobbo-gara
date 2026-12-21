@@ -10,8 +10,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -50,11 +53,12 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import br.com.kobbo.gara.R
+import br.com.kobbo.gara.ui.theme.GaraFonts
 import br.com.kobbo.gara.browser.BrowserViewModel
 import br.com.kobbo.gara.browser.Panel
 
 @Composable
-fun BottomBar(vm: BrowserViewModel) {
+fun BottomBar(vm: BrowserViewModel, modifier: Modifier = Modifier) {
     val tab = vm.current
     val colors = MaterialTheme.colorScheme
     val focusManager = LocalFocusManager.current
@@ -67,12 +71,12 @@ fun BottomBar(vm: BrowserViewModel) {
         if (!editing) text = TextFieldValue(if (tab == null || tab.isHome) "" else tab.host)
     }
 
-    Surface(color = colors.surface) {
+    Surface(modifier = modifier, color = colors.surface) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
-                .imePadding()
+                // Fica acima do teclado ou da barra de navegação, o que for mais alto.
+                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
         ) {
             HorizontalDivider(color = colors.outlineVariant)
             ProgressLine(visible = tab?.loading == true, fraction = (tab?.progress ?: 0) / 100f)
@@ -101,6 +105,7 @@ fun BottomBar(vm: BrowserViewModel) {
                     onValueChange = { text = it },
                     singleLine = true,
                     textStyle = TextStyle(
+                        fontFamily = GaraFonts.Sans,
                         fontSize = 15.sp,
                         fontWeight = if (editing) FontWeight.Normal else FontWeight.Medium,
                         color = colors.onSurface,

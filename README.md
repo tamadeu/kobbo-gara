@@ -3,11 +3,12 @@
 Navegador para Android da Kobbo, feito em Kotlin com Jetpack Compose sobre o
 [GeckoView](https://mozilla.github.io/geckoview/), o motor do Firefox.
 
-## O que já funciona (0.2)
+## O que já funciona (0.3)
 
 - Navegação com a barra de endereço embaixo: digite um endereço ou uma busca no Kobbo Search.
 - Voltar, avançar, recarregar e parar, com barra de progresso e cadeado de conexão segura.
-- Puxar a página para baixo, no topo, para atualizar.
+- Puxar a página para baixo, no topo, para atualizar. A barra se esconde ao rolar para baixo e volta ao rolar para cima.
+- Vídeos em tela cheia, girando a tela quando o vídeo é deitado.
 - Abas normais e privadas, com gerenciador em grade. As abas normais voltam quando o app reabre,
   com o histórico de navegação de cada uma.
 - Links com `target="_blank"` abrem numa aba nova; links para apps (`mailto:`, `tel:`, `intent:`) abrem o app.
@@ -15,19 +16,21 @@ Navegador para Android da Kobbo, feito em Kotlin com Jetpack Compose sobre o
   com grupos), seletores de data, hora e cor, envio de arquivos e login HTTP.
 - Senhas salvas: o Gara pergunta se quer salvar e preenche depois. Ficam criptografadas com uma chave
   do Android Keystore, só no aparelho.
-- Downloads na pasta Downloads do aparelho, com lista para abrir os arquivos.
+- Downloads na pasta Downloads do aparelho, com progresso na notificação e lista para abrir os arquivos.
+- Permissões dos sites: localização, câmera, microfone e notificações, sempre perguntando antes.
+  Notificações dos sites aparecem como notificações do Android.
+- Miniaturas reais das páginas no gerenciador de abas.
 - Histórico com busca (abas privadas não entram) e favoritos, que viram os atalhos da tela de nova aba.
 - Proteção contra rastreadores no modo estrito e isolamento de cookies de terceiros.
 - Pode ser escolhido como navegador padrão do Android.
-- Tema claro e escuro com as cores do design system Kobbo e ícone adaptativo (com versão temática).
+- Tema claro e escuro com as cores e as fontes (Inter e Space Grotesk) do design system Kobbo e ícone
+  adaptativo (com versão temática).
 
 ## Próximos passos
 
-- Permissões dos sites: câmera, microfone, localização e notificações.
-- Tela cheia de vídeo e barra que se esconde ao rolar a página.
-- Progresso dos downloads em notificação.
-- Miniaturas reais das abas.
-- Fontes Inter e Space Grotesk.
+- Tela de configurações: busca padrão, limpar dados, permissões dadas a cada site.
+- Pausar e retomar downloads.
+- Leitor de página e modo de economia de dados.
 
 ## Como compilar
 
@@ -46,3 +49,6 @@ A busca padrão fica em `gradle.properties` (`gara.searchUrl`), com `%s` no luga
 
 O GeckoView é distribuído pela Mozilla sob a [MPL 2.0](https://www.mozilla.org/MPL/2.0/).
 O Gara usa a biblioteca sem modificá-la. "Firefox" e os logos da Mozilla não são usados no app.
+
+As fontes Inter e Space Grotesk são distribuídas sob a SIL Open Font License 1.1; os textos das
+licenças estão em `licenses/`.

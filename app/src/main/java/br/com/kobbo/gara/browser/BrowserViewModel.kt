@@ -1,15 +1,19 @@
 package br.com.kobbo.gara.browser
 
+import android.Manifest
 import android.app.Application
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.webkit.URLUtil
 import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import br.com.kobbo.gara.BuildConfig
@@ -30,6 +34,7 @@ import org.mozilla.geckoview.Autocomplete.LoginEntry
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSession.PermissionDelegate.ContentPermission
+import org.mozilla.geckoview.GeckoSession.PermissionDelegate.MediaSource
 import org.mozilla.geckoview.GeckoSession.ProgressDelegate.SecurityInformation
 import org.mozilla.geckoview.GeckoSession.PromptDelegate
 import org.mozilla.geckoview.GeckoSession.PromptDelegate.AlertPrompt
@@ -48,6 +53,7 @@ import org.mozilla.geckoview.GeckoSession.PromptDelegate.PromptResponse
 import org.mozilla.geckoview.GeckoSession.PromptDelegate.RepostConfirmPrompt
 import org.mozilla.geckoview.GeckoSession.PromptDelegate.TextPrompt
 import org.mozilla.geckoview.GeckoSessionSettings
+import org.mozilla.geckoview.MediaSession
 import org.mozilla.geckoview.WebResponse
 
 class BrowserViewModel(app: Application) : AndroidViewModel(app) {
@@ -56,6 +62,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     private val runtime = garaApp.runtime
     private val library = garaApp.library
     private val logins = garaApp.logins
+    private val downloadNotifier = garaApp.downloadNotifier
     private val tabsStore = TabsStore(app)
 
     val tabs = mutableStateListOf<Tab>()
@@ -76,6 +83,12 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     val history = mutableStateListOf<HistoryItem>()
     val downloads = mutableStateListOf<DownloadItem>()
     val savedLogins = mutableStateListOf<LoginEntry>()
+
+    /** Sites pedindo acesso a algo; a interface pergunta um de cada vez. */
+    val sitePermissions = mutableStateListOf<SitePermissionRequest>()
+
+    /** Permissões do Android a pedir pela Activity. */
+    val androidPermissions = mutableStateListOf<AndroidPermissionRequest>()
 
     private var saveJob: Job? = null
 
@@ -351,9 +364,21 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
             val id = withContext(Dispatchers.IO) { library.insertDownload(name, mime) }
             refreshDownloads()
             toast("Baixando $name")
-            val result = withContext(Dispatchers.IO) {
-                runCatching { DownloadWriter.write(getApplication(), name, mime, body) }
+            val total = header("Content-Length")?.toLongOrNull() ?: -1L
+            if (Build.VERSION.SDK_INT >= 33) {
+                requestAndroidPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS)) {}
             }
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    DownloadWriter.write(getApplication(), name, mime, body) { bytes ->
+                        downloadNotifier.progress(id, name, bytes, total)
+                    }
+                }
+            }
+            result.fold(
+                onSuccess = { (uri, _) -> downloadNotifier.done(id, name, uri, mime) },
+                onFailure = { downloadNotifier.failed(id, name) },
+            )
             withContext(Dispatchers.IO) {
                 result.fold(
                     onSuccess = { (uri, size) -> library.finishDownload(id, DownloadItem.DONE, size, uri.toString()) },
@@ -378,6 +403,54 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteLogin(entry: LoginEntry) {
         savedLogins.remove(entry)
         viewModelScope.launch(Dispatchers.IO) { logins.delete(entry.guid) }
+    }
+
+    // ---- Permissões ----
+
+    fun requestAndroidPermissions(permissions: Array<String>, onResult: (Boolean) -> Unit) {
+        val app = getApplication<Application>()
+        val missing = permissions.filter {
+            ContextCompat.checkSelfPermission(app, it) != PackageManager.PERMISSION_GRANTED
+        }
+        if (missing.isEmpty()) onResult(true) else androidPermissions.add(AndroidPermissionRequest(missing.toTypedArray(), onResult))
+    }
+
+    fun finishAndroidPermissions(request: AndroidPermissionRequest, granted: Boolean) {
+        if (androidPermissions.remove(request)) request.onResult(granted)
+    }
+
+    fun answerContentPermission(request: SitePermissionRequest.Content, allow: Boolean) {
+        if (!sitePermissions.remove(request)) return
+        val isNotification =
+            request.permission.permission == GeckoSession.PermissionDelegate.PERMISSION_DESKTOP_NOTIFICATION
+        if (allow && isNotification && Build.VERSION.SDK_INT >= 33) {
+            // O site só consegue avisar se o Android também deixar o Gara notificar.
+            requestAndroidPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS)) { granted ->
+                request.result.complete(
+                    if (granted) ContentPermission.VALUE_ALLOW else ContentPermission.VALUE_DENY
+                )
+            }
+            return
+        }
+        request.result.complete(if (allow) ContentPermission.VALUE_ALLOW else ContentPermission.VALUE_DENY)
+    }
+
+    fun answerMediaPermission(request: SitePermissionRequest.Media, allow: Boolean) {
+        if (!sitePermissions.remove(request)) return
+        if (!allow) {
+            request.callback.reject()
+            return
+        }
+        val video = request.video?.let { sources ->
+            sources.firstOrNull { it.source == MediaSource.SOURCE_CAMERA && it.name?.contains("front", true) == true }
+                ?: sources.firstOrNull()
+        }
+        val audio = request.audio?.firstOrNull()
+        request.callback.grant(video, audio)
+    }
+
+    fun exitFullScreen() {
+        current?.session?.exitFullScreen()
     }
 
     // ---- Pedidos da página ----
@@ -496,6 +569,11 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
                 close(tab)
             }
 
+            override fun onFullScreen(session: GeckoSession, fullScreen: Boolean) {
+                tab.fullscreen = fullScreen
+                if (!fullScreen) tab.videoLandscape = false
+            }
+
             // Respostas que a página não mostra (arquivos para baixar).
             override fun onExternalResponse(session: GeckoSession, response: WebResponse) {
                 startDownload(response)
@@ -534,6 +612,62 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
                     result.complete(withContext(Dispatchers.IO) { library.visited(urls) })
                 }
                 return result
+            }
+        }
+
+        session.permissionDelegate = object : GeckoSession.PermissionDelegate {
+            override fun onAndroidPermissionsRequest(
+                session: GeckoSession,
+                permissions: Array<String>?,
+                callback: GeckoSession.PermissionDelegate.Callback,
+            ) {
+                requestAndroidPermissions(permissions ?: emptyArray()) { granted ->
+                    if (granted) callback.grant() else callback.reject()
+                }
+            }
+
+            override fun onContentPermissionRequest(
+                session: GeckoSession,
+                perm: ContentPermission,
+            ): GeckoResult<Int>? {
+                val allow = GeckoResult.fromValue(ContentPermission.VALUE_ALLOW)
+                val deny = GeckoResult.fromValue(ContentPermission.VALUE_DENY)
+                return when (perm.permission) {
+                    // Decididos sem perguntar, como no Firefox.
+                    GeckoSession.PermissionDelegate.PERMISSION_AUTOPLAY_INAUDIBLE,
+                    GeckoSession.PermissionDelegate.PERMISSION_PERSISTENT_STORAGE,
+                    GeckoSession.PermissionDelegate.PERMISSION_MEDIA_KEY_SYSTEM_ACCESS -> allow
+                    GeckoSession.PermissionDelegate.PERMISSION_AUTOPLAY_AUDIBLE -> deny
+                    GeckoSession.PermissionDelegate.PERMISSION_GEOLOCATION,
+                    GeckoSession.PermissionDelegate.PERMISSION_DESKTOP_NOTIFICATION,
+                    GeckoSession.PermissionDelegate.PERMISSION_STORAGE_ACCESS -> {
+                        val result = GeckoResult<Int>()
+                        sitePermissions.add(SitePermissionRequest.Content(perm, result))
+                        result
+                    }
+                    else -> deny
+                }
+            }
+
+            override fun onMediaPermissionRequest(
+                session: GeckoSession,
+                uri: String,
+                video: Array<MediaSource>?,
+                audio: Array<MediaSource>?,
+                callback: GeckoSession.PermissionDelegate.MediaCallback,
+            ) {
+                sitePermissions.add(SitePermissionRequest.Media(uri, video, audio, callback))
+            }
+        }
+
+        session.mediaSessionDelegate = object : MediaSession.Delegate {
+            override fun onFullscreen(
+                session: GeckoSession,
+                mediaSession: MediaSession,
+                enabled: Boolean,
+                meta: MediaSession.ElementMetadata?,
+            ) {
+                tab.videoLandscape = enabled && meta != null && meta.width > meta.height
             }
         }
 

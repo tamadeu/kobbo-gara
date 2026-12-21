@@ -1,5 +1,6 @@
 package br.com.kobbo.gara.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -39,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -46,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import br.com.kobbo.gara.R
+import br.com.kobbo.gara.ui.theme.GaraFonts
 import br.com.kobbo.gara.browser.BrowserViewModel
 import br.com.kobbo.gara.browser.Tab
 
@@ -69,6 +72,7 @@ fun TabsScreen(vm: BrowserViewModel) {
         Text(
             "Abas",
             modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp),
+            fontFamily = GaraFonts.Display,
             fontSize = 34.sp,
             fontWeight = FontWeight.SemiBold,
             letterSpacing = (-0.02).em,
@@ -202,7 +206,7 @@ private fun TabCard(tab: Tab, selected: Boolean, onOpen: () -> Unit, onClose: ()
                 )
             }
         }
-        // Miniatura simples por enquanto: a inicial do domínio.
+        // Miniatura da página; sem ela, a inicial do domínio.
         Box(
             Modifier
                 .fillMaxWidth()
@@ -211,7 +215,16 @@ private fun TabCard(tab: Tab, selected: Boolean, onOpen: () -> Unit, onClose: ()
                 .background(colors.surfaceVariant),
             contentAlignment = Alignment.Center,
         ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            val thumbnail = tab.thumbnail
+            if (thumbnail != null && !tab.isHome) {
+                Image(
+                    bitmap = thumbnail,
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                    alignment = Alignment.TopCenter,
+                )
+            } else Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     if (tab.isHome) "+" else tab.host.take(1).uppercase(),
                     fontSize = 32.sp,

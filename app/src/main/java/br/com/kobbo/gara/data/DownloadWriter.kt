@@ -9,18 +9,45 @@ import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import java.io.File
 import java.io.InputStream
+import java.io.OutputStream
 
 /** Grava um download na pasta Downloads do aparelho e devolve o endereço do arquivo e o tamanho. */
 object DownloadWriter {
 
-    fun write(context: Context, name: String, mime: String?, input: InputStream): Pair<Uri, Long> =
+    /** @param onProgress chamado com o total de bytes já gravados. */
+    fun write(
+        context: Context,
+        name: String,
+        mime: String?,
+        input: InputStream,
+        onProgress: (Long) -> Unit = {},
+    ): Pair<Uri, Long> =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            writeToMediaStore(context, name, mime, input)
+            writeToMediaStore(context, name, mime, input, onProgress)
         } else {
-            writeToAppFolder(context, name, input)
+            writeToAppFolder(context, name, input, onProgress)
         }
 
-    private fun writeToMediaStore(context: Context, name: String, mime: String?, input: InputStream): Pair<Uri, Long> {
+    private fun copy(input: InputStream, out: OutputStream, onProgress: (Long) -> Unit): Long {
+        val buffer = ByteArray(64 * 1024)
+        var total = 0L
+        while (true) {
+            val read = input.read(buffer)
+            if (read < 0) break
+            out.write(buffer, 0, read)
+            total += read
+            onProgress(total)
+        }
+        return total
+    }
+
+    private fun writeToMediaStore(
+        context: Context,
+        name: String,
+        mime: String?,
+        input: InputStream,
+        onProgress: (Long) -> Unit,
+    ): Pair<Uri, Long> {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) error("MediaStore.Downloads precisa do Android 10")
         val resolver = context.contentResolver
         val values = ContentValues().apply {
@@ -31,7 +58,7 @@ object DownloadWriter {
         val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
             ?: error("Não foi possível criar o arquivo")
         try {
-            val size = resolver.openOutputStream(uri)!!.use { out -> input.use { it.copyTo(out) } }
+            val size = resolver.openOutputStream(uri)!!.use { out -> input.use { copy(it, out, onProgress) } }
             resolver.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
             return uri to size
         } catch (e: Exception) {
@@ -41,11 +68,16 @@ object DownloadWriter {
     }
 
     // Android 8 e 9: pasta Download do próprio app, sem pedir permissão de armazenamento.
-    private fun writeToAppFolder(context: Context, name: String, input: InputStream): Pair<Uri, Long> {
+    private fun writeToAppFolder(
+        context: Context,
+        name: String,
+        input: InputStream,
+        onProgress: (Long) -> Unit,
+    ): Pair<Uri, Long> {
         val dir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir
         dir.mkdirs()
         val file = uniqueFile(dir, name)
-        val size = file.outputStream().use { out -> input.use { it.copyTo(out) } }
+        val size = file.outputStream().use { out -> input.use { copy(it, out, onProgress) } }
         return FileProvider.getUriForFile(context, "${context.packageName}.files", file) to size
     }
 

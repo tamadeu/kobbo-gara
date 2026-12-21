@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import br.com.kobbo.gara.R
+import br.com.kobbo.gara.ui.theme.GaraFonts
 import br.com.kobbo.gara.browser.BrowserViewModel
 import br.com.kobbo.gara.browser.Tab
 import br.com.kobbo.gara.browser.UrlInput
@@ -64,7 +65,13 @@ fun NewTabPage(vm: BrowserViewModel, modifier: Modifier = Modifier) {
     ) {
         // Cabeçalho
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("gara", fontSize = 28.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.03).em)
+            Text(
+                "gara",
+                fontFamily = GaraFonts.Display,
+                fontSize = 28.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = (-0.03).em,
+            )
             Spacer(Modifier.size(8.dp))
             Text("da Kobbo", fontSize = 13.sp, color = colors.onSurfaceVariant)
             Spacer(Modifier.weight(1f))
@@ -93,6 +100,7 @@ fun NewTabPage(vm: BrowserViewModel, modifier: Modifier = Modifier) {
 
         Text(
             if (isPrivate) "Nada desta aba\nfica salvo." else "Para onde você\nquer ir agora?",
+            fontFamily = GaraFonts.Display,
             fontSize = 34.sp,
             lineHeight = 37.sp,
             fontWeight = FontWeight.SemiBold,

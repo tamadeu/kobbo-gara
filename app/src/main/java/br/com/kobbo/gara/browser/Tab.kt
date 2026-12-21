@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ImageBitmap
 import org.mozilla.geckoview.GeckoSession
 
 /** Uma aba: uma GeckoSession mais o estado que a interface mostra. */
@@ -21,6 +22,13 @@ class Tab(val session: GeckoSession, val isPrivate: Boolean) {
     var desktopMode by mutableStateOf(false)
     var scrollY by mutableIntStateOf(0)
     var refreshing by mutableStateOf(false)
+    var fullscreen by mutableStateOf(false)
+
+    /** Vídeo em tela cheia mais largo que alto: gira a tela. */
+    var videoLandscape by mutableStateOf(false)
+
+    /** Miniatura da página para o gerenciador de abas. */
+    var thumbnail by mutableStateOf<ImageBitmap?>(null)
 
     /** Estado serializado da sessão (histórico de navegação), para restaurar a aba. */
     var sessionState: String? = null

@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import br.com.kobbo.gara.R
+import br.com.kobbo.gara.ui.theme.GaraFonts
 import br.com.kobbo.gara.browser.BrowserViewModel
 import br.com.kobbo.gara.browser.UrlInput
 import br.com.kobbo.gara.data.DownloadItem
@@ -94,6 +95,7 @@ private fun LibraryScaffold(
                 title,
                 modifier = Modifier.weight(1f),
                 fontSize = 28.sp,
+                fontFamily = GaraFonts.Display,
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = (-0.02).em,
                 color = colors.onBackground,

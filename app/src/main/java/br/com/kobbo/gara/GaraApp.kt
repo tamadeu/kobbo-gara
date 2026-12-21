@@ -1,8 +1,11 @@
 package br.com.kobbo.gara
 
 import android.app.Application
+import br.com.kobbo.gara.data.DownloadNotifier
 import br.com.kobbo.gara.data.LibraryRepository
 import br.com.kobbo.gara.data.LoginStore
+import br.com.kobbo.gara.data.NotificationChannels
+import br.com.kobbo.gara.data.WebNotifications
 import org.mozilla.geckoview.ContentBlocking
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoRuntimeSettings
@@ -12,6 +15,15 @@ class GaraApp : Application() {
     val library by lazy { LibraryRepository(this) }
 
     val logins by lazy { LoginStore(this) }
+
+    val webNotifications by lazy { WebNotifications(this) }
+
+    val downloadNotifier by lazy { DownloadNotifier(this) }
+
+    override fun onCreate() {
+        super.onCreate()
+        NotificationChannels.create(this)
+    }
 
     /**
      * Só pode existir um GeckoRuntime por processo. Ele é criado na primeira vez que
@@ -33,6 +45,7 @@ class GaraApp : Application() {
 
         GeckoRuntime.create(this, settings).also { runtime ->
             runtime.autocompleteStorageDelegate = logins
+            runtime.webNotificationDelegate = webNotifications
         }
     }
 }
