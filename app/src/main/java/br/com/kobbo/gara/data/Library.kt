@@ -55,7 +55,7 @@ class LibraryRepository(context: Context) {
 
     fun recordVisit(url: String, now: Long = System.currentTimeMillis()) {
         // Sem UPSERT: o SQLite do Android 8 não tem.
-        db.execSQL("UPDATE history SET visited_at = ?, visits = visits + 1 WHERE url = ?", arrayOf(now, url))
+        db.execSQL("UPDATE history SET visited_at = ?, visits = visits + 1 WHERE url = ?", arrayOf<Any>(now, url))
         val changed = db.compileStatement("SELECT changes()").simpleQueryForLong()
         if (changed == 0L) {
             db.insert("history", null, ContentValues().apply {
